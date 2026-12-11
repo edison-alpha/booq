@@ -1,0 +1,173 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Near-black studio ground, borderless cards, one blue accent. Light is the toggled alternative. */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0a0a0a;
+  --s1: #151515;
+  --s2: #1e1e1e;
+  --s3: #262626;
+  --s4: #323232;
+  --line: #262626;
+  --t1: #f5f5f5;
+  --t2: #a3a3a3;
+  --t3: #8a8a8a;
+  --sbbg: #0c0c0c;
+  --tbbg: rgb(10 10 10 / 0.86);
+  --shadow: 0 18px 48px rgb(0 0 0 / 0.6);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f5f7;
+  --s1: #ffffff;
+  --s2: #f0f1f4;
+  --s3: #e6e8ec;
+  --s4: #d3d6dc;
+  --line: #e6e8ec;
+  --t1: #111318;
+  --t2: #4b5160;
+  --t3: #6b7280;
+  --sbbg: #ffffff;
+  --tbbg: rgb(244 245 247 / 0.9);
+  --shadow: 0 18px 48px rgb(20 24 40 / 0.16);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-s1: var(--s1);
+  --color-s2: var(--s2);
+  --color-s3: var(--s3);
+  --color-s4: var(--s4);
+  --color-line: var(--line);
+  --color-t1: var(--t1);
+  --color-t2: var(--t2);
+  --color-t3: var(--t3);
+  --color-sbbg: var(--sbbg);
+  --color-tbbg: var(--tbbg);
+  --color-blue: #0052ff;
+  --color-blue2: #3d7bff;
+  --color-cyan: #22c1e6;
+  --color-pink: #f0508c;
+  --color-violet: #8b5cf6;
+  --color-amber: #f5a524;
+  --color-green: #33cc73;
+  --color-red: #f04d4d;
+  --font-sans: var(--font-inter), Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --radius-card: 20px;
+  --radius-tile: 14px;
+  --radius-field: 12px;
+  --shadow-pop: var(--shadow);
+  --animate-skel: skel 1.4s ease-in-out infinite;
+}
+
+@keyframes skel {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+  }
+  body {
+    @apply bg-bg font-sans text-sm leading-normal text-t1 antialiased;
+    overflow-x: clip;
+  }
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-blue2);
+    outline-offset: 2px;
+  }
+  * {
+    min-width: 0;
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  *:hover {
+    scrollbar-color: color-mix(in srgb, var(--t1) 22%, transparent) transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Agent robot icon, animated on hover and press */
+.rb-ant,.rb-eyes,.rb-mouth{transform-box:fill-box;transform-origin:50% 100%}
+.rb-eyes{transform-origin:50% 50%}
+.rb-svg{transition:transform .2s cubic-bezier(.3,1.6,.5,1);overflow:visible}
+:is(button,a):hover .rb-svg{transform:translateY(-1px)}
+:is(button,a):hover .rb-ant{animation:rbwig .7s ease-in-out infinite}
+:is(button,a):hover .rb-eyes{animation:rbblink 2.4s ease-in-out infinite}
+:is(button,a):active .rb-svg{transform:scale(.82) rotate(-8deg);transition-duration:.08s}
+:is(button,a):active .rb-eyes{transform:scaleY(.2)}
+:is(button,a):active .rb-mouth{transform:scaleX(1.4)}
+[aria-current="page"] .rb-ant{animation:rbhop .6s cubic-bezier(.3,1.6,.5,1) 1}
+@keyframes rbwig{0%,100%{transform:rotate(0)}25%{transform:rotate(-16deg)}75%{transform:rotate(16deg)}}
+@keyframes rbblink{0%,44%,52%,100%{transform:scaleY(1)}48%{transform:scaleY(.15)}}
+@keyframes rbhop{0%{transform:translateY(0)}40%{transform:translateY(-2px) scale(1.15)}100%{transform:none}}
+@keyframes askin{from{opacity:0;transform:translateY(10px)}}
+@media (prefers-reduced-motion:reduce){.rb-ant,.rb-eyes,.rb-svg{animation:none!important;transition:none!important}}
+
+/* Agent thinking row */
+@keyframes infrun{to{stroke-dashoffset:-100}}
+@keyframes thksh{from{background-position:100% 0}to{background-position:-150% 0}}
+@keyframes tdp{50%{opacity:.3}}
+.infm{stroke-dasharray:22 78;animation:infrun 1.5s linear infinite}
+.thkt{background:linear-gradient(90deg,var(--t3) 0%,var(--t3) 35%,var(--t1) 50%,var(--t3) 65%,var(--t3) 100%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:thksh 1.8s linear infinite}
+@media (prefers-reduced-motion:reduce){.infm,.thkt{animation:none}}
+.agmask{-webkit-mask-image:linear-gradient(to bottom,transparent 0,transparent 44px,#000 84px);mask-image:linear-gradient(to bottom,transparent 0,transparent 44px,#000 84px)}
+
+/* Generating loader: an 11x11 dot grid, the ring chases around while the core breathes. */
+@keyframes gdot{0%,100%{opacity:.18;transform:scale(.6)}50%{opacity:1;transform:scale(1)}}
+.gdots{display:grid;grid-template-columns:repeat(11,1fr);gap:var(--gg,5px);width:var(--gs,88px)}
+.gdots i{aspect-ratio:1;border-radius:999px;background:currentColor}
+.gdots i.o{visibility:hidden}
+.gdots i.r,.gdots i.c{animation:gdot 1.6s ease-in-out infinite;animation-delay:var(--d)}
+.gdots i.c{background:#7fa8ff}
+@media (prefers-reduced-motion:reduce){.gdots i{animation:none!important;opacity:.7}}
+
+/* Menus and popovers, same metrics as the design file (.dd and .mi). */
+@layer components {
+  .dd{min-width:200px;max-width:min(340px,calc(100vw - 16px));background:#1b1b1b;border-radius:16px;padding:6px;box-shadow:var(--shadow),0 0 0 1px var(--s3);max-height:min(70vh,480px);overflow:auto;animation:ddpop .12s ease-out}
+  [data-theme="light"] .dd{background:var(--s1)}
+  .mi{display:flex;align-items:center;gap:10px;min-height:36px;padding:6px 10px;border-radius:10px;width:100%;text-align:left;color:var(--t1);font-size:13px;cursor:pointer;outline:none}
+  .mi:hover,.mi[data-highlighted],.mi[aria-selected="true"]{background:var(--s3)}
+  .mi .r{margin-left:auto;color:var(--t3);font-size:12px;white-space:nowrap}
+  .mh{font-size:11px;color:var(--t3);padding:8px 10px 4px}
+  .dd hr{margin:4px 0;border:0;border-top:1px solid var(--line)}
+}
+@keyframes ddpop{from{opacity:0;transform:translateY(-4px)}}
+
+/* Sidebar scrolls without a visible bar, as in the design file. */
+aside.fixed.inset-y-0 { scrollbar-width: none; -ms-overflow-style: none; }
+aside.fixed.inset-y-0::-webkit-scrollbar { display: none; width: 0; height: 0; }

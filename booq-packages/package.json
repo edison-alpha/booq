@@ -1,0 +1,16 @@
+{
+  "name": "@booq/packages",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "api-types"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "types:export": "node scripts/export-api-types.mjs"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3"
+  }
+}

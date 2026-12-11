@@ -1,0 +1,10 @@
+.claude/
+node_modules/
+.next/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.booq-db/
+storage/
+.DS_Store
