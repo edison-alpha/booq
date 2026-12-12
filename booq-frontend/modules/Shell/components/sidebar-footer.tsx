@@ -1,7 +1,6 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 import type { Me } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { useUi } from "@/lib/stores/ui-store";
@@ -12,8 +11,8 @@ import { Avatar } from "@/components/avatar/avatar";
 import { nav, navCol } from "@/modules/Shell/utils/constant";
 
 const HELP = [
-  { label: "Docs", icon: "doc", message: "Docs open in a new tab in the real app." },
-  { label: "Get help", icon: "help", message: "Help chat is not part of this build." },
+  { label: "Docs", icon: "doc", href: "/docs" },
+  { label: "Get help", icon: "help", href: "/docs#help" },
 ] as const;
 
 function ThemeRow() {
@@ -94,6 +93,7 @@ function UserMenu({ user, onSignOut }: { user: Me; onSignOut: () => void }) {
 
 export function SidebarFooter({ user, onSignOut }: { user: Me; onSignOut: () => void }) {
   const collapsed = useUi((u) => u.collapsed);
+  const router = useRouter();
   return (
     <div
       className={cn(
@@ -106,7 +106,7 @@ export function SidebarFooter({ user, onSignOut }: { user: Me; onSignOut: () => 
           key={h.label}
           type="button"
           title={h.label}
-          onClick={() => toast(h.message)}
+          onClick={() => router.push(h.href)}
           className={cn(nav, collapsed && navCol)}
         >
           <Icon

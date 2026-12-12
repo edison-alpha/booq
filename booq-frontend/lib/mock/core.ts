@@ -29,7 +29,10 @@ export function route(method: string, pattern: string, handler: Handler) {
   routes.push({ method, re, keys, handler });
 }
 
-export const mockEnabled = () => process.env.NEXT_PUBLIC_MOCK !== "0";
+/** Mock data is on in development unless NEXT_PUBLIC_MOCK=0. A production build never mocks unless NEXT_PUBLIC_MOCK=1 asks for it. */
+export const mockEnabled = () =>
+  process.env.NEXT_PUBLIC_MOCK === "1" ||
+  (process.env.NEXT_PUBLIC_MOCK !== "0" && process.env.NODE_ENV !== "production");
 
 export const fail = (status: number, code: string, message: string) =>
   new ApiError(status, code, message);
