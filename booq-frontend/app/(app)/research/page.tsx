@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ResearchView } from "@/components/research/research";
+import { ResearchView } from "@/modules/Research/Research";
 
 export const metadata: Metadata = { title: "Research" };
 

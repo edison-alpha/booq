@@ -1,3 +1,4 @@
+import { loadSecrets } from "../secrets.ts";
 import { resolve } from "node:path";
 import { env } from "../env.ts";
 import { log } from "../log.ts";
@@ -59,6 +60,7 @@ let instance: Promise<Db> | undefined;
 export function db(): Promise<Db> {
   instance ??= connect().then(async (d) => {
     await migrate(d);
+    await loadSecrets(d);
     return d;
   });
   return instance;

@@ -31,7 +31,8 @@ export function route(method: string, pattern: string, handler: Handler) {
 
 export const mockEnabled = () => process.env.NEXT_PUBLIC_MOCK !== "0";
 
-export const fail = (status: number, code: string, message: string) => new ApiError(status, code, message);
+export const fail = (status: number, code: string, message: string) =>
+  new ApiError(status, code, message);
 export const conflict = (code: string, message: string) => fail(409, code, message);
 
 export async function mockRequest<T>(path: string, init: RequestInit): Promise<T> {
@@ -45,7 +46,13 @@ export async function mockRequest<T>(path: string, init: RequestInit): Promise<T
     const params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
     const body = init.body ? JSON.parse(String(init.body)) : undefined;
     await new Promise((res) => setTimeout(res, 120 + Math.random() * 180));
-    const out = await r.handler({ method, path: url.pathname, params, query: url.searchParams, body });
+    const out = await r.handler({
+      method,
+      path: url.pathname,
+      params,
+      query: url.searchParams,
+      body,
+    });
     persist();
     return structuredClone(out) as T;
   }
@@ -105,7 +112,9 @@ export const daysFromNow = (d: number, hour = 0, min = 0) => {
 };
 export const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
-export function nextSeq(key: "short" | "job" | "post" | "asset" | "account" | "channel" | "message" | "note") {
+export function nextSeq(
+  key: "short" | "job" | "post" | "asset" | "account" | "channel" | "message" | "note",
+) {
   const seq = (state.seq ??= {}) as Record<string, number>;
   return ++seq[key];
 }

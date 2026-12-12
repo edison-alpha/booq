@@ -27,8 +27,13 @@ export const useConnectors = create<ConnectorsState>()(
       },
       addCustom: (name, url) => {
         const id = `cust-${Date.now().toString(36)}`;
-        const description = url ? `Your server · ${url.replace(/^https?:\/\//, "").slice(0, 40)}` : "Your own tools";
-        set((s) => ({ custom: [...s.custom, { id, name, description, cat: "Developer", custom: true }], on: { ...s.on, [id]: true } }));
+        const description = url
+          ? `Your server · ${url.replace(/^https?:\/\//, "").slice(0, 40)}`
+          : "Your own tools";
+        set((s) => ({
+          custom: [...s.custom, { id, name, description, cat: "Developer", custom: true }],
+          on: { ...s.on, [id]: true },
+        }));
       },
     }),
     { name: "booq.connectors", skipHydration: true },

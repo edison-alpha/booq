@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ShortDetailView } from "@/components/pipeline/short-detail";
+import { ShortDetailView } from "@/modules/Pipeline/components/short-detail";
 
 export const metadata: Metadata = { title: "Detail short" };
 

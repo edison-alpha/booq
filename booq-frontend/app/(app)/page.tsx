@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AgentView } from "@/components/agent/agent";
+import { AgentView } from "@/modules/Agent/Agent";
 
 export const metadata: Metadata = { title: "Home" };
 

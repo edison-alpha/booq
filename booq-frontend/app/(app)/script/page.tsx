@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ScriptStudio } from "@/components/script/script-studio";
+import { ScriptStudio } from "@/modules/Script/ScriptStudio";
 
 export const metadata: Metadata = { title: "AI Script Studio" };
 

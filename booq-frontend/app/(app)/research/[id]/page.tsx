@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ChannelReportView } from "@/components/research/research";
+import { ChannelReportView } from "@/modules/Research/ChannelReport";
 
 export const metadata: Metadata = { title: "Laporan channel" };
 

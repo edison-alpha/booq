@@ -7,7 +7,9 @@ import type { Problem } from "./types";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3400";
 
-export const signInUrl = () => `${BASE}/api/auth/google/start`;
+/** The server sends people back to the page that started sign-in, when it is on its allowed list. */
+export const signInUrl = () =>
+  `${BASE}/api/auth/google/start${typeof window === "undefined" ? "" : `?app=${encodeURIComponent(window.location.origin)}`}`;
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (mockEnabled()) return mockRequest<T>(path, init);
@@ -23,7 +25,11 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   if (!res.ok) {
     const p = (await res.json().catch(() => null)) as Problem | null;
-    throw new ApiError(res.status, p?.code ?? "unknown", p?.detail ?? p?.title ?? `Request failed (${res.status}).`);
+    throw new ApiError(
+      res.status,
+      p?.code ?? "unknown",
+      p?.detail ?? p?.title ?? `Request failed (${res.status}).`,
+    );
   }
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }

@@ -153,13 +153,13 @@ export interface JobDetail extends Job {
 
 export const REVISION_SCOPES = [
   { id: "hook", label: "Hook line", cost: "~$0.02" },
-  { id: "beat", label: "Satu beat script", cost: "~$0.03" },
-  { id: "shot", label: "Satu shot", cost: "~$0.10" },
-  { id: "shots", label: "Beberapa shot", cost: "proporsional" },
-  { id: "voice", label: "Suara", cost: "~$0.15" },
+  { id: "beat", label: "One script beat", cost: "~$0.03" },
+  { id: "shot", label: "One shot", cost: "~$0.10" },
+  { id: "shots", label: "Several shots", cost: "proportional" },
+  { id: "voice", label: "Voice", cost: "~$0.15" },
   { id: "captions", label: "Caption", cost: "~$0.01" },
   { id: "thumbnail", label: "Thumbnail", cost: "~$0.04" },
-  { id: "full", label: "Render ulang penuh", cost: "~$0.60" },
+  { id: "full", label: "Full re-render", cost: "~$0.60" },
 ] as const;
 export type RevisionScope = (typeof REVISION_SCOPES)[number]["id"];
 
@@ -345,6 +345,38 @@ export interface Integration {
   description: string;
   enabled: boolean;
   note: string;
+  /** How it is connected from the app: with an API key, a service URL, Hermes accounts, or not yet possible. */
+  connect: "api_key" | "service_url" | "hermes" | "none";
+}
+
+export interface HermesAccount {
+  index: number;
+  label: string;
+  type: "oauth" | "api_key";
+}
+
+export interface HermesProvider {
+  id: string;
+  name: string;
+  kind: "oauth" | "api_key";
+  accounts: HermesAccount[];
+}
+
+export interface HermesStatus {
+  gateway: "online" | "offline" | "not_configured";
+  provider: string | null;
+  model: string | null;
+  providers: HermesProvider[];
+}
+
+export interface HermesLogin {
+  id: string;
+  provider: string;
+  status: "pending" | "done" | "failed";
+  url: string | null;
+  code: string | null;
+  needsCode: boolean;
+  error: string | null;
 }
 
 export const ROLES = ["Owner", "Admin", "Editor", "Reviewer"] as const;
@@ -406,4 +438,137 @@ export interface Notification {
   unread: boolean;
   kind: "Mentions" | "Jobs" | "Accounts";
   href: string;
+}
+
+/* ---------- studio: storyboard, references, audio, produce ---------- */
+
+export const REVIEW_STATUSES = ["draft", "in_review", "approved"] as const;
+export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
+
+export const CAMERAS = ["Close-up", "Medium", "Wide", "Overhead", "Pan", "Tilt"] as const;
+export type Camera = (typeof CAMERAS)[number];
+
+export interface StoryboardPanel {
+  id: string;
+  beat: ScriptBeat["kind"];
+  narration: string;
+  visual: string;
+  camera: Camera;
+  durationMs: number;
+  overlayText: string;
+  locked: boolean;
+}
+
+export interface ReviewNote {
+  by: string;
+  at: string;
+  text: string;
+}
+
+export interface Storyboard {
+  shortId: string;
+  /** 0 means no storyboard has been generated yet. */
+  version: number;
+  status: ReviewStatus;
+  panels: StoryboardPanel[];
+  notes: ReviewNote[];
+  updatedAt: string;
+}
+
+export const REFERENCE_KINDS = ["link", "asset", "note"] as const;
+export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
+
+export interface Reference {
+  id: string;
+  shortId: string;
+  kind: ReferenceKind;
+  title: string;
+  url: string | null;
+  assetId: string | null;
+  note: string;
+  panelIds: string[];
+  createdAt: string;
+}
+
+export interface CreateReferenceInput {
+  kind: ReferenceKind;
+  title: string;
+  url?: string;
+  assetId?: string;
+  note?: string;
+}
+
+export const VOICE_PROVIDERS = ["elevenlabs", "free"] as const;
+export type VoiceProvider = (typeof VOICE_PROVIDERS)[number];
+
+export const AUDIO_LANGUAGES = ["Indonesian", "English", "Japanese", "Spanish"] as const;
+export type AudioLanguage = (typeof AUDIO_LANGUAGES)[number];
+
+export interface Voice {
+  id: string;
+  name: string;
+  provider: VoiceProvider;
+  style: string;
+  languages: AudioLanguage[];
+}
+
+export type SfxStatus = "idea" | "generating" | "ready" | "failed";
+
+export interface SfxCue {
+  id: string;
+  label: string;
+  prompt: string;
+  atMs: number;
+  panelId: string | null;
+  status: SfxStatus;
+  assetId: string | null;
+  error: string | null;
+}
+
+export interface AudioPlan {
+  shortId: string;
+  provider: VoiceProvider;
+  voiceId: string | null;
+  language: AudioLanguage;
+  dub: { enabled: boolean; language: AudioLanguage; provider: VoiceProvider };
+  sfx: SfxCue[];
+  updatedAt: string;
+}
+
+export interface UpdateAudioInput {
+  provider?: VoiceProvider;
+  voiceId?: string | null;
+  language?: AudioLanguage;
+  dub?: Partial<AudioPlan["dub"]>;
+}
+
+export interface CreateSfxInput {
+  label: string;
+  prompt: string;
+  atMs: number;
+  panelId: string | null;
+}
+
+export const VIDEO_ENGINES = [
+  {
+    id: "kling",
+    name: "Kling",
+    hint: "Aimed at keeping one character the same across shots.",
+  },
+  {
+    id: "veo",
+    name: "Veo",
+    hint: "Lets you fix the first and last frame of a shot. Its built-in audio is muted so ElevenLabs stays in charge.",
+  },
+  {
+    id: "seedance",
+    name: "Seedance",
+    hint: "Takes many reference images in one shot.",
+  },
+] as const;
+export type VideoEngine = (typeof VIDEO_ENGINES)[number]["id"];
+
+export interface ProducePlan {
+  shortId: string;
+  engine: VideoEngine;
 }

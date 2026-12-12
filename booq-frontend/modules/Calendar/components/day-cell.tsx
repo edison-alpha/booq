@@ -1,0 +1,55 @@
+"use client";
+
+import { useDroppable } from "@dnd-kit/core";
+import { format, isSameMonth, isToday } from "date-fns";
+import { type Post } from "@/lib/api/types";
+import { cn } from "@/lib/cn";
+import { PostChip } from "@/modules/Calendar/shared/post-chip";
+
+export function DayCell({
+  day,
+  month,
+  posts,
+  selected,
+  onSelect,
+}: {
+  day: Date;
+  month: Date;
+  posts: Post[];
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: format(day, "yyyy-MM-dd") });
+  const outside = !isSameMonth(day, month);
+  return (
+    <div
+      ref={setNodeRef}
+      onClick={onSelect}
+      role="gridcell"
+      aria-selected={selected}
+      className={cn(
+        "flex min-h-24 cursor-pointer flex-col gap-1 border-b border-r border-white/5 p-1.5 transition-colors",
+        outside && "opacity-40",
+        selected && "bg-blue/10",
+        isOver && "bg-blue/20",
+      )}
+    >
+      <span
+        className={cn(
+          "grid size-6 place-items-center self-start rounded-full text-xs",
+          isToday(day) ? "bg-blue font-bold text-white" : "text-t2",
+        )}
+      >
+        {format(day, "d")}
+      </span>
+      {posts.slice(0, 3).map((p) => (
+        <PostChip
+          key={p.id}
+          post={p}
+          compact
+        />
+      ))}
+      {posts.length > 3 && <span className="text-[11px] text-t3">+{posts.length - 3} more</span>}
+    </div>
+  );
+}

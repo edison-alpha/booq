@@ -4,3 +4,4 @@
 node_modules
 .booq-db
 storage
+.booq-files

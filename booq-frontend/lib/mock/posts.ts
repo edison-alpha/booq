@@ -1,7 +1,23 @@
-import type { Account, CreatePostsInput, Platform, Post, PostStatus, Short, UpdatePostInput } from "@/lib/api/types";
+import type {
+  Account,
+  CreatePostsInput,
+  Platform,
+  Post,
+  PostStatus,
+  Short,
+  UpdatePostInput,
+} from "@/lib/api/types";
 import { col, conflict, daysFromNow, fail, nextSeq, page, route, seed } from "./core";
 
-type P = [day: number, time: string, platform: Platform, title: string, status: PostStatus, shortId?: string, note?: string];
+type P = [
+  day: number,
+  time: string,
+  platform: Platform,
+  title: string,
+  status: PostStatus,
+  shortId?: string,
+  note?: string,
+];
 
 /** Day offsets are relative to today, so the calendar always has a past, a present and a future. */
 const POSTS: P[] = [
@@ -58,19 +74,27 @@ route("GET", "/posts", ({ query }) => {
   const to = query.get("to");
   const platform = query.get("platform")?.split(",");
   const items = col<Post>("posts")
-    .filter((p) => (!from || p.scheduledAt >= from) && (!to || p.scheduledAt <= to) && (!platform || platform.includes(p.platform)))
+    .filter(
+      (p) =>
+        (!from || p.scheduledAt >= from) &&
+        (!to || p.scheduledAt <= to) &&
+        (!platform || platform.includes(p.platform)),
+    )
     .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
   return page(items, new URLSearchParams({ limit: "200" }));
 });
 
-export const postsForShort = (shortId: string) => col<Post>("posts").filter((p) => p.shortId === shortId);
+export const postsForShort = (shortId: string) =>
+  col<Post>("posts").filter((p) => p.shortId === shortId);
 
 route("PATCH", "/posts/:id", ({ params, body }) => {
   const p = col<Post>("posts").find((x) => x.id === params.id);
   if (!p) throw fail(404, "not_found", "Post not found.");
   const patch = body as UpdatePostInput;
-  if (p.status === "published") throw conflict("post.immutable", "Published posts cannot be changed.");
-  if (patch.scheduledAt && new Date(patch.scheduledAt).getTime() < Date.now() - 60_000) throw conflict("post.in_past", "The schedule cannot be in the past.");
+  if (p.status === "published")
+    throw conflict("post.immutable", "Published posts cannot be changed.");
+  if (patch.scheduledAt && new Date(patch.scheduledAt).getTime() < Date.now() - 60_000)
+    throw conflict("post.in_past", "The schedule cannot be in the past.");
   Object.assign(p, patch);
   if (patch.scheduledAt && p.status === "failed") p.status = "scheduled";
   return p;
@@ -79,7 +103,8 @@ route("PATCH", "/posts/:id", ({ params, body }) => {
 route("POST", "/posts/:id/approve", ({ params }) => {
   const p = col<Post>("posts").find((x) => x.id === params.id);
   if (!p) throw fail(404, "not_found", "Post not found.");
-  if (p.status !== "needs_approval") throw conflict("post.invalid_transition", "This post is not waiting for approval.");
+  if (p.status !== "needs_approval")
+    throw conflict("post.invalid_transition", "This post is not waiting for approval.");
   p.status = "scheduled";
   return p;
 });
@@ -87,10 +112,19 @@ route("POST", "/posts/:id/approve", ({ params }) => {
 route("POST", "/posts/:id/retry", ({ params }) => {
   const p = col<Post>("posts").find((x) => x.id === params.id);
   if (!p) throw fail(404, "not_found", "Post not found.");
-  if (p.status !== "failed") throw conflict("post.invalid_transition", "Only failed posts can be retried.");
+  if (p.status !== "failed")
+    throw conflict("post.invalid_transition", "Only failed posts can be retried.");
   const acc = col<Account>("accounts").find((a) => a.platform === p.platform);
-  if (acc?.status === "Expired") throw conflict("account.expired", `Sign-in ${p.platform} has expired. Reconnect it in Accounts.`);
-  Object.assign(p, { status: "scheduled", note: "", scheduledAt: daysFromNow(0, new Date().getHours() + 1, 0) });
+  if (acc?.status === "Expired")
+    throw conflict(
+      "account.expired",
+      `Sign-in ${p.platform} has expired. Reconnect it in Accounts.`,
+    );
+  Object.assign(p, {
+    status: "scheduled",
+    note: "",
+    scheduledAt: daysFromNow(0, new Date().getHours() + 1, 0),
+  });
   return p;
 });
 
@@ -98,7 +132,8 @@ route("DELETE", "/posts/:id", ({ params }) => {
   const list = col<Post>("posts");
   const i = list.findIndex((x) => x.id === params.id);
   if (i < 0) throw fail(404, "not_found", "Post not found.");
-  if (list[i].status === "published") throw conflict("post.immutable", "Published posts cannot be deleted.");
+  if (list[i].status === "published")
+    throw conflict("post.immutable", "Published posts cannot be deleted.");
   list.splice(i, 1);
   return undefined;
 });
@@ -107,14 +142,34 @@ route("POST", "/posts", ({ body }) => {
   const input = body as CreatePostsInput;
   const short = col<Short>("shorts").find((s) => s.id === input.shortId);
   if (!short) throw fail(404, "not_found", "Short not found.");
-  const accounts = input.accountIds.map((id) => col<Account>("accounts").find((a) => a.id === id)).filter((a): a is Account => !!a);
+  const accounts = input.accountIds
+    .map((id) => col<Account>("accounts").find((a) => a.id === id))
+    .filter((a): a is Account => !!a);
   if (!accounts.length) throw fail(400, "input.invalid", "Pick at least one account.");
   const expired = accounts.find((a) => a.status === "Expired");
-  if (expired) throw conflict("account.expired", `Sign-in ${expired.platform} has expired. Reconnect it first.`);
-  if (accounts.some((a) => a.platform === "YouTube") && !input.youtubeTitle?.trim()) throw fail(400, "input.invalid", "YouTube butuh judul.");
-  const at = input.when === "now" ? new Date().toISOString() : input.when === "queue" ? daysFromNow(1, 19, 0) : input.scheduledAt;
+  if (expired)
+    throw conflict(
+      "account.expired",
+      `Sign-in ${expired.platform} has expired. Reconnect it first.`,
+    );
+  if (accounts.some((a) => a.platform === "YouTube") && !input.youtubeTitle?.trim())
+    throw fail(400, "input.invalid", "YouTube needs a title.");
+  const at =
+    input.when === "now"
+      ? new Date().toISOString()
+      : input.when === "queue"
+        ? daysFromNow(1, 19, 0)
+        : input.scheduledAt;
   if (!at) throw fail(400, "input.invalid", "Pick a date and time.");
-  const created = accounts.map((a): Post => ({ id: `P-${nextSeq("post")}`, shortId: short.id, platform: a.platform as Platform, title: short.title, scheduledAt: at, status: input.when === "now" ? "published" : "scheduled", note: "" }));
+  const created = accounts.map((a): Post => ({
+    id: `P-${nextSeq("post")}`,
+    shortId: short.id,
+    platform: a.platform as Platform,
+    title: short.title,
+    scheduledAt: at,
+    status: input.when === "now" ? "published" : "scheduled",
+    note: "",
+  }));
   col<Post>("posts").push(...created);
   if (short.stage === "Ready to post") short.stage = "Scheduled";
   return { data: created, nextCursor: null };
@@ -122,12 +177,26 @@ route("POST", "/posts", ({ body }) => {
 
 const TAGS: Record<string, string[]> = {
   "Reptile room": ["#cornsnake", "#reptiletok", "#petcare"],
-  "Cat corner": ["#kucing", "#catcare", "#petcare"],
+  "Cat corner": ["#cats", "#catcare", "#petcare"],
 };
 
 route("POST", "/ai/caption", ({ body }) => {
-  const { title, platform, series } = body as { title: string; platform: Platform; series?: string | null };
-  const tags = (TAGS[series ?? ""] ?? ["#petcare", "#pettips"]).slice(0, platform === "X" ? 1 : 3).join(" ");
-  const hook = platform === "YouTube" ? `${title}. Tonton sampai habis.` : `${title}? This is what owners often miss.`;
-  return { caption: platform === "X" ? `${hook} ${tags}` : `${hook}\n\nSave it for later and follow for part two.\n\n${tags}` };
+  const { title, platform, series } = body as {
+    title: string;
+    platform: Platform;
+    series?: string | null;
+  };
+  const tags = (TAGS[series ?? ""] ?? ["#petcare", "#pettips"])
+    .slice(0, platform === "X" ? 1 : 3)
+    .join(" ");
+  const hook =
+    platform === "YouTube"
+      ? `${title}. Tonton sampai habis.`
+      : `${title}? This is what owners often miss.`;
+  return {
+    caption:
+      platform === "X"
+        ? `${hook} ${tags}`
+        : `${hook}\n\nSave it for later and follow for part two.\n\n${tags}`,
+  };
 });

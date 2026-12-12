@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { JobDetailView } from "@/components/jobs/job-detail";
+import { JobDetailView } from "@/modules/Jobs/components/job-detail";
 
 export const metadata: Metadata = { title: "Detail job" };
 

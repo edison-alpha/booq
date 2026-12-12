@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { MemberDetail } from "@/components/team/team";
+import { MemberDetail } from "@/modules/Team/MemberDetail";
 
 export const metadata: Metadata = { title: "Team member" };
 

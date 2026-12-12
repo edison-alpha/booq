@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { InboxView } from "@/components/inbox/inbox";
+import { InboxView } from "@/modules/Inbox/Inbox";
 
 export const metadata: Metadata = { title: "Inbox" };
 

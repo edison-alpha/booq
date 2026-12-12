@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Integrations } from "@/components/integrations/integrations";
+import { Integrations } from "@/modules/Integrations/Integrations";
 
 export const metadata: Metadata = { title: "Integrations" };
 

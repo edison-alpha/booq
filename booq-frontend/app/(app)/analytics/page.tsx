@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { AnalyticsView } from "@/components/analytics/analytics";
+import { AnalyticsView } from "@/modules/Analytics/Analytics";
 
 export const metadata: Metadata = { title: "Analytics" };
 

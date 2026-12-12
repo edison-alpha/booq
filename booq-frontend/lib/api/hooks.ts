@@ -2,7 +2,25 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
-import type { Account, AgentState, Analytics, Platform, Range, CreatePostsInput, CreateRevisionInput, CreateShortInput, Job, JobDetail, Me, Page, Post, Short, ShortDetail, Stage, UpdatePostInput } from "./types";
+import type {
+  Account,
+  AgentState,
+  Analytics,
+  Platform,
+  Range,
+  CreatePostsInput,
+  CreateRevisionInput,
+  CreateShortInput,
+  Job,
+  JobDetail,
+  Me,
+  Page,
+  Post,
+  Short,
+  ShortDetail,
+  Stage,
+  UpdatePostInput,
+} from "./types";
 
 export const qk = {
   me: ["me"] as const,
@@ -47,7 +65,8 @@ export function useMoveShort() {
   });
 }
 
-export const useJobs = () => useQuery({ queryKey: qk.jobs, queryFn: () => api<Page<Job>>("/jobs?limit=100") });
+export const useJobs = () =>
+  useQuery({ queryKey: qk.jobs, queryFn: () => api<Page<Job>>("/jobs?limit=100") });
 
 export function useJobAction() {
   const qc = useQueryClient();
@@ -55,7 +74,9 @@ export function useJobAction() {
     mutationFn: ({ id, action }: { id: string; action: "retry" | "cancel" }) =>
       api<Job>(`/jobs/${id}:${action}`, { method: "POST", headers: idem() }),
     onSuccess: (job) => {
-      qc.setQueryData<Page<Job>>(qk.jobs, (p) => (p ? { ...p, data: p.data.map((j) => (j.id === job.id ? job : j)) } : p));
+      qc.setQueryData<Page<Job>>(qk.jobs, (p) =>
+        p ? { ...p, data: p.data.map((j) => (j.id === job.id ? job : j)) } : p,
+      );
       void qc.invalidateQueries({ queryKey: [...qk.jobs, job.id] });
     },
   });
@@ -65,13 +86,22 @@ export const useShort = (id: string) =>
   useQuery({ queryKey: [...qk.shorts, id], queryFn: () => api<ShortDetail>(`/shorts/${id}`) });
 
 export const useJob = (id: string) =>
-  useQuery({ queryKey: [...qk.jobs, id], queryFn: () => api<JobDetail>(`/jobs/${id}`), refetchInterval: (q) => (q.state.data && ["running", "queued"].includes(q.state.data.status) ? 4000 : false) });
+  useQuery({
+    queryKey: [...qk.jobs, id],
+    queryFn: () => api<JobDetail>(`/jobs/${id}`),
+    refetchInterval: (q) =>
+      q.state.data && ["running", "queued"].includes(q.state.data.status) ? 4000 : false,
+  });
 
 export function useCreateRevision(jobId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateRevisionInput) =>
-      api<JobDetail>(`/jobs/${jobId}/revisions`, { method: "POST", headers: idem(), body: JSON.stringify(input) }),
+      api<JobDetail>(`/jobs/${jobId}/revisions`, {
+        method: "POST",
+        headers: idem(),
+        body: JSON.stringify(input),
+      }),
     onSuccess: (job) => {
       qc.setQueryData([...qk.jobs, jobId], job);
       void qc.invalidateQueries({ queryKey: qk.jobs });
@@ -82,8 +112,10 @@ export function useCreateRevision(jobId: string) {
 export const qkPosts = ["posts"] as const;
 export const qkAccounts = ["accounts"] as const;
 
-export const usePosts = () => useQuery({ queryKey: qkPosts, queryFn: () => api<Page<Post>>("/posts") });
-export const useAccounts = () => useQuery({ queryKey: qkAccounts, queryFn: () => api<Page<Account>>("/accounts") });
+export const usePosts = () =>
+  useQuery({ queryKey: qkPosts, queryFn: () => api<Page<Post>>("/posts") });
+export const useAccounts = () =>
+  useQuery({ queryKey: qkAccounts, queryFn: () => api<Page<Account>>("/accounts") });
 
 export function useUpdatePost() {
   const qc = useQueryClient();
@@ -93,7 +125,9 @@ export function useUpdatePost() {
     onMutate: async ({ id, ...patch }) => {
       await qc.cancelQueries({ queryKey: qkPosts });
       const prev = qc.getQueryData<Page<Post>>(qkPosts);
-      qc.setQueryData<Page<Post>>(qkPosts, (p) => (p ? { ...p, data: p.data.map((x) => (x.id === id ? { ...x, ...patch } : x)) } : p));
+      qc.setQueryData<Page<Post>>(qkPosts, (p) =>
+        p ? { ...p, data: p.data.map((x) => (x.id === id ? { ...x, ...patch } : x)) } : p,
+      );
       return { prev };
     },
     onError: (_e, _v, ctx) => ctx?.prev && qc.setQueryData(qkPosts, ctx.prev),
@@ -104,7 +138,13 @@ export function useUpdatePost() {
 export function usePostAction() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, action }: { id: string; action: "approve" | "retry" | "delete" }): Promise<void> => {
+    mutationFn: async ({
+      id,
+      action,
+    }: {
+      id: string;
+      action: "approve" | "retry" | "delete";
+    }): Promise<void> => {
       if (action === "delete") await api<void>(`/posts/${id}`, { method: "DELETE" });
       else await api<Post>(`/posts/${id}/${action}`, { method: "POST", headers: idem() });
     },
@@ -115,7 +155,8 @@ export function usePostAction() {
 export function useCreatePosts() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: CreatePostsInput) => api<Page<Post>>("/posts", { method: "POST", headers: idem(), body: JSON.stringify(input) }),
+    mutationFn: (input: CreatePostsInput) =>
+      api<Page<Post>>("/posts", { method: "POST", headers: idem(), body: JSON.stringify(input) }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: qkPosts });
       void qc.invalidateQueries({ queryKey: qk.shorts });
@@ -126,7 +167,8 @@ export function useCreatePosts() {
 export function useReconnectAccount() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api<Account>(`/accounts/${id}/reconnect`, { method: "POST", headers: idem() }),
+    mutationFn: (id: string) =>
+      api<Account>(`/accounts/${id}/reconnect`, { method: "POST", headers: idem() }),
     onSuccess: () => qc.invalidateQueries({ queryKey: qkAccounts }),
   });
 }
@@ -143,7 +185,8 @@ export const useAccount = (id: string) =>
 export function useConnectAccount() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { platform: Platform; handle: string }) => api<Account>("/accounts", { method: "POST", headers: idem(), body: JSON.stringify(input) }),
+    mutationFn: (input: { platform: Platform; handle: string }) =>
+      api<Account>("/accounts", { method: "POST", headers: idem(), body: JSON.stringify(input) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: qkAccounts }),
   });
 }
@@ -157,32 +200,53 @@ export function useDisconnectAccount() {
 }
 
 export const useAnalytics = (range: Range) =>
-  useQuery({ queryKey: ["analytics", range], queryFn: () => api<Analytics>(`/analytics?range=${range}`), placeholderData: (p) => p });
+  useQuery({
+    queryKey: ["analytics", range],
+    queryFn: () => api<Analytics>(`/analytics?range=${range}`),
+    placeholderData: (p) => p,
+  });
 
 const qkAgent = ["agent"] as const;
-export const useAgent = () => useQuery({ queryKey: qkAgent, queryFn: () => api<AgentState>("/agent") });
+export const useAgent = () =>
+  useQuery({ queryKey: qkAgent, queryFn: () => api<AgentState>("/agent") });
 
 export function useAgentMutations() {
   const qc = useQueryClient();
   const set = (s: AgentState) => qc.setQueryData(qkAgent, s);
   return {
-    send: useMutation({ mutationFn: (text: string) => api<AgentState>("/agent/messages", { method: "POST", body: JSON.stringify({ text }) }), onSuccess: set }),
+    send: useMutation({
+      mutationFn: (text: string) =>
+        api<AgentState>("/agent/messages", { method: "POST", body: JSON.stringify({ text }) }),
+      onSuccess: set,
+    }),
     addIdeas: useMutation({
-      mutationFn: (v: { messageId: string; index: number | "all" }) => api<AgentState>("/agent/ideas", { method: "POST", body: JSON.stringify(v) }),
+      mutationFn: (v: { messageId: string; index: number | "all" }) =>
+        api<AgentState>("/agent/ideas", { method: "POST", body: JSON.stringify(v) }),
       onSuccess: (s) => {
         set(s);
         void qc.invalidateQueries({ queryKey: qk.shorts });
       },
     }),
-    decide: useMutation({ mutationFn: (v: { id: string; decision: "approve" | "dismiss" }) => api<AgentState>(`/agent/tasks/${v.id}`, { method: "POST", body: JSON.stringify({ decision: v.decision }) }), onSuccess: set }),
-    clear: useMutation({ mutationFn: () => api<AgentState>("/agent", { method: "DELETE" }), onSuccess: set }),
+    decide: useMutation({
+      mutationFn: (v: { id: string; decision: "approve" | "dismiss" }) =>
+        api<AgentState>(`/agent/tasks/${v.id}`, {
+          method: "POST",
+          body: JSON.stringify({ decision: v.decision }),
+        }),
+      onSuccess: set,
+    }),
+    clear: useMutation({
+      mutationFn: () => api<AgentState>("/agent", { method: "DELETE" }),
+      onSuccess: set,
+    }),
   };
 }
 
 export function useCreateJobSimple() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { type: string; shortId: string }) => api<Job>("/jobs", { method: "POST", headers: idem(), body: JSON.stringify(input) }),
+    mutationFn: (input: { type: string; shortId: string; engine?: string }) =>
+      api<Job>("/jobs", { method: "POST", headers: idem(), body: JSON.stringify(input) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.jobs }),
   });
 }

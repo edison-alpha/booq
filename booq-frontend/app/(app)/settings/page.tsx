@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Settings } from "@/components/settings/settings";
+import { Settings } from "@/modules/Settings/Settings";
 
 export const metadata: Metadata = { title: "Settings" };
 

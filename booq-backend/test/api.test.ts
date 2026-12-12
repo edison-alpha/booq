@@ -1,0 +1,204 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+
+process.env.BOOQ_PGLITE_DIR = "memory://";
+process.env.BOOQ_WORKER = "0";
+process.env.APP_ORIGIN = "http://localhost:3500";
+process.env.ANTHROPIC_API_KEY = "";
+process.env.ELEVENLABS_API_KEY = "";
+
+const { buildApp } = await import("../src/app.ts");
+const { db, resetDbForTests } = await import("../src/lib/db/client.ts");
+const { sessionCookie } = await import("../src/lib/auth.ts");
+
+const app = buildApp();
+let cookie = "";
+const wsId = "w1";
+
+async function call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
+  const res = await app.handle(
+    new Request(`http://localhost:3400/api${path}`, {
+      method,
+      headers: { cookie, origin: "http://localhost:3500", ...(body !== undefined ? { "content-type": "application/json" } : {}), ...headers },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    }),
+  );
+  const text = await res.text();
+  return { status: res.status, type: res.headers.get("content-type") ?? "", body: text ? JSON.parse(text) : undefined };
+}
+
+beforeAll(async () => {
+  const d = await db();
+  await d.query("insert into users (id, email, name, google_sub) values ('u1','owner@example.com','Owner','g1')");
+  await d.query("insert into workspaces (id, name, owner_id) values ('w1','Test studio','u1')");
+  await d.query("insert into members (id, workspace_id, user_id, email, name, role) values ('m1','w1','u1','owner@example.com','Owner','Owner')");
+  cookie = (await sessionCookie("u1")).split(";")[0]!;
+});
+afterAll(resetDbForTests);
+
+test("signed-out requests are rejected as problem+json", async () => {
+  const saved = cookie;
+  cookie = "";
+  const r = await call("GET", "/shorts");
+  cookie = saved;
+  expect(r.status).toBe(401);
+  expect(r.type).toContain("application/problem+json");
+  expect(r.body.code).toBe("auth.unauthorized");
+});
+
+test("me and health", async () => {
+  expect((await call("GET", "/me")).body.email).toBe("owner@example.com");
+  expect((await call("GET", "/health")).body.ok).toBe(true);
+});
+
+test("a foreign origin cannot mutate with a cookie", async () => {
+  const r = await call("POST", "/shorts", { title: "x", lengthSec: 30 }, { origin: "http://evil.example" });
+  expect(r.status).toBe(403);
+});
+
+let shortId = "";
+test("shorts: create, stage rules", async () => {
+  const c = await call("POST", "/shorts", { title: "Cat knocks things", lengthSec: 30, platforms: ["TikTok"] });
+  expect(c.status).toBe(200);
+  expect(c.body.displayId).toBe("S-101");
+  shortId = c.body.id;
+  const bad = await call("PATCH", `/shorts/${shortId}`, { stage: "Published" });
+  expect(bad.status).toBe(409);
+  const list = await call("GET", "/shorts");
+  expect(list.body.data.length).toBe(1);
+});
+
+test("script and storyboard review flow", async () => {
+  const noScript = await call("POST", `/shorts/${shortId}/storyboard/generate`);
+  expect(noScript.status).toBe(422);
+  const put = await call("PUT", `/shorts/${shortId}/script`, {
+    beats: [
+      { kind: "Hook", text: "Why do cats push things off tables?" },
+      { kind: "Beat", text: "They test gravity and your reaction." },
+      { kind: "CTA", text: "Follow for part two." },
+    ],
+  });
+  expect(put.status).toBe(200);
+  const gen = await call("POST", `/shorts/${shortId}/storyboard/generate`);
+  expect(gen.body.version).toBe(1);
+  expect(gen.body.panels.length).toBe(3);
+  const early = await call("POST", `/shorts/${shortId}/storyboard/submit-review`);
+  expect(early.status).toBe(422);
+  const panels = gen.body.panels.map((p: object) => ({ ...p, visual: "A cat paw nudging a glass" }));
+  expect((await call("PUT", `/shorts/${shortId}/storyboard`, { panels })).status).toBe(200);
+  expect((await call("POST", `/shorts/${shortId}/storyboard/approve`)).status).toBe(409);
+  expect((await call("POST", `/shorts/${shortId}/storyboard/submit-review`)).body.status).toBe("in_review");
+  const ok = await call("POST", `/shorts/${shortId}/storyboard/approve`);
+  expect(ok.body.status).toBe("approved");
+  expect(ok.body.panels.every((p: { locked: boolean }) => p.locked)).toBe(true);
+  expect((await call("PUT", `/shorts/${shortId}/storyboard`, { panels })).status).toBe(409);
+  expect((await call("POST", `/shorts/${shortId}/storyboard/new-version`)).body.version).toBe(2);
+});
+
+test("references validate their input", async () => {
+  expect((await call("POST", `/shorts/${shortId}/references`, { kind: "link", title: "x", url: "not a link" })).status).toBe(400);
+  const ok = await call("POST", `/shorts/${shortId}/references`, { kind: "link", title: "Great cat clip", url: "https://example.com/a" });
+  expect(ok.status).toBe(200);
+  expect((await call("DELETE", `/references/${ok.body.id}`)).status).toBe(204);
+});
+
+test("audio plan rejects same-language dubs and reports sfx failures honestly", async () => {
+  const bad = await call("PUT", `/shorts/${shortId}/audio`, { language: "English", dub: { enabled: true, language: "English" } });
+  expect(bad.status).toBe(400);
+  const sfx = await call("POST", `/shorts/${shortId}/audio/sfx`, { label: "Glass", prompt: "A glass tipping over", atMs: 1200, panelId: null });
+  expect(sfx.body.sfx.length).toBe(1);
+  const gen = await call("POST", `/shorts/${shortId}/audio/sfx/${sfx.body.sfx[0].id}/generate`);
+  expect(gen.status).toBe(503);
+  expect(gen.body.code).toBe("provider.not_configured");
+  expect((await call("GET", `/shorts/${shortId}/audio`)).body.sfx[0].status).toBe("failed");
+});
+
+test("producing is gated on an approved storyboard and a voice", async () => {
+  const r = await call("POST", "/jobs", { type: "create_video", shortId });
+  expect(r.status).toBe(409);
+  expect(r.body.code).toBe("storyboard.not_approved");
+});
+
+test("jobs: cancel and retry rules", async () => {
+  const j = await call("POST", "/jobs", { type: "script_generate", shortId });
+  expect(j.status).toBe(200);
+  expect(j.body.status).toBe("queued");
+  expect((await call("POST", `/jobs/${j.body.id}:retry`)).status).toBe(409);
+  const c = await call("POST", `/jobs/${j.body.id}:cancel`);
+  expect(c.body.status).toBe("canceled");
+  expect((await call("POST", `/jobs/${j.body.id}:cancel`)).status).toBe(409);
+  const d = await call("GET", `/jobs/${j.body.id}`);
+  expect(d.body.revisions.length).toBe(1);
+});
+
+test("worker stops a script job honestly when Claude is not configured", async () => {
+  const j = await call("POST", "/jobs", { type: "script_generate", shortId });
+  const { tick } = await import("../src/worker/index.ts");
+  await tick();
+  const d = await call("GET", `/jobs/${j.body.id}`);
+  expect(d.body.status).toBe("waiting_provider");
+  expect(d.body.errorCode).toBe("provider.not_configured");
+});
+
+test("accounts and posts rules", async () => {
+  const acc = await call("POST", "/accounts", { platform: "TikTok", handle: "@test" });
+  expect(acc.body.status).toBe("Connected");
+  expect((await call("POST", "/accounts", { platform: "TikTok", handle: "@test" })).body.code).toBe("account.duplicate");
+  const past = await call("POST", "/posts", { shortId, accountIds: [acc.body.id], when: "schedule", scheduledAt: "2020-01-01T00:00:00Z", captions: {}, labelAi: false });
+  expect(past.body.code).toBe("post.in_past");
+  const ok = await call("POST", "/posts", { shortId, accountIds: [acc.body.id], when: "queue", captions: {}, labelAi: false });
+  expect(ok.status).toBe(200);
+  expect(ok.body.data[0].status).toBe("scheduled");
+  expect((await call("DELETE", `/posts/${ok.body.data[0].id}`)).status).toBe(204);
+});
+
+test("team: owner is protected, api keys are shown once", async () => {
+  expect((await call("DELETE", "/members/m1")).body.code).toBe("member.owner");
+  const inv = await call("POST", "/members", { email: "new@example.com", role: "Editor" });
+  expect(inv.body.twoFactor).toBe("pending");
+  const key = await call("POST", "/api-keys", { name: "ci" });
+  expect(key.body.secret.startsWith("booq_")).toBe(true);
+  expect((await call("GET", "/api-keys")).body.data[0].secret).toBeUndefined();
+  const viaKey = await app.handle(new Request("http://localhost:3400/api/me", { headers: { authorization: `Bearer ${key.body.secret}` } }));
+  expect(viaKey.status).toBe(200);
+});
+
+test("budget rule, prefs, integrations, analytics, agent, inbox", async () => {
+  expect((await call("PATCH", `/workspaces/${wsId}`, { dailyBudgetUsd: 50, monthlyBudgetUsd: 10 })).status).toBe(400);
+  expect((await call("PATCH", "/prefs", { weeklyDigest: true })).body.weeklyDigest).toBe(true);
+  const ints = await call("GET", "/integrations");
+  expect(ints.body.data.find((i: { id: string }) => i.id === "claude").enabled).toBe(false);
+  const an = await call("GET", "/analytics?range=7d");
+  expect(an.status).toBe(200);
+  expect(an.body.viewsSeries.length).toBe(7);
+  expect((await call("POST", "/agent/messages", { text: "hi" })).body.code).toBe("provider.not_configured");
+  const ing = await call("POST", "/inbox/ingest", { messages: [{ externalId: "1", username: "a", platform: "TikTok", text: "Brand deal?" }] });
+  expect(ing.body.data[0].tag).toBe("Needs a human");
+  expect((await call("POST", `/inbox/${ing.body.data[0].id}/reply`, { text: "" })).status).toBe(400);
+});
+
+test("assets: metadata create, in-use delete blocked", async () => {
+  const a = await call("POST", "/assets", { name: "cat.mp4", kind: "Video", size: "12 MB" });
+  expect(a.status).toBe(200);
+  await call("POST", `/shorts/${shortId}/references`, { kind: "asset", title: "cat", assetId: a.body.id });
+  expect((await call("DELETE", `/assets/${a.body.id}`)).body.code).toBe("asset.in_use");
+});
+
+test("connectors: keys saved from the app are used, encrypted and removable", async () => {
+  const bad = await call("PUT", "/integrations/claude/credentials", { apiKey: "short" });
+  expect(bad.status).toBe(400);
+  const ok = await call("PUT", "/integrations/claude/credentials", { apiKey: "sk-test-1234567890" });
+  expect(ok.body.enabled).toBe(true);
+  const [row] = await (await db()).query<{ value_enc: string }>("select value_enc from provider_secrets where name = 'anthropic_api_key'");
+  expect(row!.value_enc).not.toContain("sk-test");
+  expect((await call("DELETE", "/integrations/claude/credentials")).status).toBe(204);
+  expect((await call("GET", "/integrations/claude")).body.enabled).toBe(false);
+  expect((await call("PUT", "/integrations/freetts/credentials", { url: "not a url" })).status).toBe(400);
+  expect((await call("PUT", "/integrations/notion/credentials", { apiKey: "x".repeat(12) })).status).toBe(400);
+});
+
+test("front ends on the allowed list can call the API, others cannot", async () => {
+  const res = await app.handle(new Request("http://localhost:3400/api/health", { headers: { origin: "http://localhost:3500" } }));
+  expect(res.headers.get("access-control-allow-origin")).toBe("http://localhost:3500");
+  const bad = await call("POST", "/shorts", { title: "x", lengthSec: 30 }, { origin: "https://evil.example" });
+  expect(bad.status).toBe(403);
+});

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { WorkspaceDetail } from "@/components/workspaces/workspaces";
+import { WorkspaceDetail } from "@/modules/Workspaces/Workspaces";
 
 export const metadata: Metadata = { title: "Workspace" };
 

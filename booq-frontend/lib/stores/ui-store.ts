@@ -4,7 +4,17 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 type Theme = "dark" | "light";
-export type ModalKey = "newshort" | "newjob" | "palette" | "ask" | "connectors" | "upload" | "connect" | "mcp" | "newworkspace" | "invite";
+export type ModalKey =
+  | "newshort"
+  | "newjob"
+  | "palette"
+  | "ask"
+  | "connectors"
+  | "upload"
+  | "connect"
+  | "mcp"
+  | "newworkspace"
+  | "invite";
 
 interface UiState {
   theme: Theme;

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CalendarView } from "@/components/calendar/calendar";
+import { CalendarView } from "@/modules/Calendar/Calendar";
 
 export const metadata: Metadata = { title: "Calendar" };
 

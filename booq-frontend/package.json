@@ -12,7 +12,9 @@
     "start": "next start --port 3500",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "icons": "node scripts/build-icons.mjs"
+    "icons": "node scripts/build-icons.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",
@@ -54,6 +56,7 @@
     "@types/node": "^22.0.0",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
+    "prettier": "^3.10.2",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
     "vitest": "5.1.2"

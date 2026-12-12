@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Team } from "@/components/team/team";
+import { Team } from "@/modules/Team/Team";
 
 export const metadata: Metadata = { title: "Team" };
 

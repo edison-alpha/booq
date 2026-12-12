@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { IntegrationDetail } from "@/components/integrations/integrations";
+import { IntegrationDetail } from "@/modules/Integrations/Integrations";
 
 export const metadata: Metadata = { title: "Integration" };
 

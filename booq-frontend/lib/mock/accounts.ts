@@ -1,7 +1,17 @@
 import type { Account, Platform } from "@/lib/api/types";
 import { col, conflict, fail, minutesAgo, nextSeq, nowIso, route, seed } from "./core";
 
-type A = [id: string, platform: Platform, handle: string, status: Account["status"], followers: number, delta: string, syncMin: number, views: number, eng: number];
+type A = [
+  id: string,
+  platform: Platform,
+  handle: string,
+  status: Account["status"],
+  followers: number,
+  delta: string,
+  syncMin: number,
+  views: number,
+  eng: number,
+];
 
 const ACCOUNTS: A[] = [
   ["A-1", "TikTok", "@biastudio.id", "Connected", 182000, "+2.4K", 40, 528000, 8.8],
@@ -13,17 +23,29 @@ const ACCOUNTS: A[] = [
 ];
 
 seed(() => ({
-  accounts: ACCOUNTS.map(([id, platform, handle, status, followers, followersDelta, sync, views30d, engagement]): Account => ({
-    id,
-    platform,
-    handle,
-    status,
-    followers,
-    followersDelta,
-    lastSync: minutesAgo(sync),
-    views30d,
-    engagement,
-  })),
+  accounts: ACCOUNTS.map(
+    ([
+      id,
+      platform,
+      handle,
+      status,
+      followers,
+      followersDelta,
+      sync,
+      views30d,
+      engagement,
+    ]): Account => ({
+      id,
+      platform,
+      handle,
+      status,
+      followers,
+      followersDelta,
+      lastSync: minutesAgo(sync),
+      views30d,
+      engagement,
+    }),
+  ),
 }));
 
 route("GET", "/accounts", () => ({ data: col<Account>("accounts"), nextCursor: null }));
@@ -43,10 +65,21 @@ route("POST", "/accounts/:id/reconnect", ({ params }) => {
 
 route("POST", "/accounts", ({ body }) => {
   const { platform, handle } = body as { platform: Platform; handle: string };
-  if (!handle?.trim()) throw fail(400, "input.invalid", "Handle wajib diisi.");
+  if (!handle?.trim()) throw fail(400, "input.invalid", "A handle is required.");
   const list = col<Account>("accounts");
-  if (list.some((a) => a.platform === platform && a.handle === handle.trim())) throw conflict("account.duplicate", "This account is already connected.");
-  const a: Account = { id: `A-${nextSeq("account")}`, platform, handle: handle.trim(), status: "Connected", followers: 0, followersDelta: "+0", lastSync: nowIso(), views30d: 0, engagement: 0 };
+  if (list.some((a) => a.platform === platform && a.handle === handle.trim()))
+    throw conflict("account.duplicate", "This account is already connected.");
+  const a: Account = {
+    id: `A-${nextSeq("account")}`,
+    platform,
+    handle: handle.trim(),
+    status: "Connected",
+    followers: 0,
+    followersDelta: "+0",
+    lastSync: nowIso(),
+    views30d: 0,
+    engagement: 0,
+  };
   list.push(a);
   return a;
 });

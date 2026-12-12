@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Composer } from "@/components/composer/composer";
+import { Composer } from "@/modules/Composer/Composer";
 
 export const metadata: Metadata = { title: "Composer" };
 
