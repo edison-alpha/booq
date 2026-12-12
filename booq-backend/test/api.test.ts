@@ -243,3 +243,22 @@ test("agent: model list is honest and a bad model is rejected", async () => {
   expect(Array.isArray(m.body.models)).toBe(true);
   expect((await call("POST", "/agent/messages", { text: "hi", provider: "claude" })).body.code).toBe("provider.not_configured");
 });
+
+test("import: an uploaded video becomes a ready-to-post short with a final video", async () => {
+  const form = new FormData();
+  form.set("file", new File([new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112])], "clip.mp4", { type: "video/mp4" }));
+  form.set("title", "Agent made clip");
+  form.set("platforms", "TikTok,Nope");
+  form.set("caption", "Caption here");
+  const res = await app.handle(new Request("http://localhost:3400/api/shorts/import", { method: "POST", headers: { cookie, origin: "http://localhost:3500" }, body: form }));
+  const body = (await res.json()) as { id: string; stage: string; platforms: string[]; assetId: string };
+  expect(res.status).toBe(200);
+  expect(body.stage).toBe("Ready to post");
+  expect(body.platforms).toEqual(["TikTok"]);
+  const use = await (await db()).query("select role from asset_usages where short_id = $1 and asset_id = $2", [body.id, body.assetId]);
+  expect(use[0]?.role).toBe("final");
+  const bad = new FormData();
+  bad.set("file", new File(["x"], "notes.txt"));
+  const r2 = await app.handle(new Request("http://localhost:3400/api/shorts/import", { method: "POST", headers: { cookie, origin: "http://localhost:3500" }, body: bad }));
+  expect(r2.status).toBe(400);
+});

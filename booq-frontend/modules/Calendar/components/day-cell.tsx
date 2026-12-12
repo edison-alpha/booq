@@ -10,12 +10,14 @@ export function DayCell({
   day,
   month,
   posts,
+  google = 0,
   selected,
   onSelect,
 }: {
   day: Date;
   month: Date;
   posts: Post[];
+  google?: number;
   selected: boolean;
   onSelect: () => void;
 }) {
@@ -50,6 +52,7 @@ export function DayCell({
         />
       ))}
       {posts.length > 3 && <span className="text-[11px] text-t3">+{posts.length - 3} more</span>}
+      {google > 0 && <span className="mt-auto text-[11px] text-t3">{google} on Google</span>}
     </div>
   );
 }

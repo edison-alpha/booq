@@ -59,3 +59,18 @@ export async function resolveJob(ref: string): Promise<string> {
   if (!hit) throw new BooqError(404, `No job ${ref} in this workspace.`);
   return hit.id;
 }
+
+/** Sends a video file to booq as multipart form data. */
+export async function upload<T = unknown>(path: string, form: FormData): Promise<T> {
+  const key = keys.getStore() ?? process.env.BOOQ_API_KEY;
+  if (!key) throw new BooqError(0, "BOOQ_API_KEY is not set. Create a key in booq under Settings, API keys.");
+  let res: Response;
+  try {
+    res = await fetch(`${base()}${path}`, { method: "POST", headers: { authorization: `Bearer ${key}` }, body: form, signal: AbortSignal.timeout(600_000) });
+  } catch {
+    throw new BooqError(0, `Could not reach booq at ${base()}. Is the backend running?`);
+  }
+  const data: any = await res.json().catch(() => undefined);
+  if (!res.ok) throw new BooqError(res.status, data?.detail ?? data?.title ?? data?.message ?? `booq answered ${res.status}.`);
+  return data as T;
+}

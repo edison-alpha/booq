@@ -6,7 +6,16 @@ import { useUi } from "@/lib/stores/ui-store";
 export { ApiError };
 import type { Problem } from "./types";
 
-const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3400";
+/** Only the origin counts: a value pasted with a path such as /api/auth/google/callback would break every request. */
+export const API_BASE = (() => {
+  const raw = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3400";
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return raw.replace(/\/+$/, "");
+  }
+})();
+const BASE = API_BASE;
 
 /** The server sends people back to the page that started sign-in, when it is on its allowed list. */
 export const signInUrl = () =>

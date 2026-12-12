@@ -72,6 +72,9 @@ export function CalendarView() {
                 <DayPanel
                   day={cal.selected}
                   posts={cal.postsOn(cal.selected)}
+                  google={
+                    cal.google.data?.connected ? { events: cal.googleOn(cal.selected) } : null
+                  }
                   onAction={cal.runAction}
                 />
               )}

@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { api, BooqError, resolveJob, resolveShort } from "./client.ts";
+import { basename } from "node:path";
+import { api, BooqError, resolveJob, resolveShort, upload } from "./client.ts";
 
 const STAGES = ["Ideas", "Scripting", "Producing", "Needs revision", "Ready to post", "Scheduled", "Published"] as const;
 const PLATFORMS = ["TikTok", "Instagram", "YouTube", "Facebook", "Threads", "X"] as const;
@@ -36,7 +37,7 @@ export function buildServer() {
       instructions: [
         "booq is a short-video CRM (TikTok, Reels, YouTube Shorts). These tools read and change the real pipeline of one workspace.",
         "Ground every claim in tool results; never invent shorts, numbers or dates.",
-        "Typical flow: create_short, then write_script (you write the beats yourself) or generate_script (booq's own AI writes them), generate_storyboard, then create_job create_video.",
+        "If you made a video yourself, upload_video puts it in booq as a ready-to-post short; review_video then tells you what to fix, and you upload the improved version with shortId. Typical flow: create_short, then write_script (you write the beats yourself) or generate_script (booq's own AI writes them), generate_storyboard, then create_job create_video.",
         "Posting, approving a storyboard and spending decisions stay with the human in the booq app.",
       ].join("\n"),
     },
@@ -256,6 +257,64 @@ export function buildServer() {
     "cancel_job",
     { description: "Cancel a queued or running job.", inputSchema: { jobId: z.string() } },
     tool(async ({ jobId }: { jobId: string }) => api("POST", `/jobs/${await resolveJob(jobId)}:cancel`, {})),
+  );
+
+  server.registerTool(
+    "upload_video",
+    {
+      description:
+        "Upload a finished video you made yourself (mp4, mov or webm, up to 200 MB) into booq. It becomes a short in 'Ready to post' with the file as its final video, so scheduling, captions and publishing are managed in booq. Give either path (a file on the machine running this server) or url (a direct download link). Posting itself stays with a person in the app.",
+      inputSchema: {
+        path: z.string().optional().describe("Absolute path of the video file on this machine."),
+        url: z.string().url().optional().describe("Direct link to the video file."),
+        title: z.string().min(1).describe("Title of the short."),
+        caption: z.string().optional().describe("Caption or notes to keep with the short."),
+        platforms: z.array(z.enum(PLATFORMS)).optional().describe("Platforms it is meant for."),
+        series: z.string().optional(),
+        shortId: shortRef.optional().describe("Upload this as the NEW VERSION of an existing short (after a review asked for changes). It replaces the final video."),
+      },
+    },
+    tool(async ({ path, url, title, caption, platforms, series, shortId }: { path?: string; url?: string; title: string; caption?: string; platforms?: string[]; series?: string; shortId?: string }) => {
+      if (!path === !url) throw new BooqError(0, "Give exactly one of path or url.");
+      let blob: Blob;
+      let name: string;
+      if (path) {
+        const f = Bun.file(path);
+        if (!(await f.exists())) throw new BooqError(0, `No file at ${path} on the machine running the booq MCP server.`);
+        blob = f;
+        name = basename(path);
+      } else {
+        const res = await fetch(url!, { signal: AbortSignal.timeout(300_000) }).catch(() => null);
+        if (!res?.ok) throw new BooqError(0, "The video link could not be downloaded.");
+        blob = await res.blob();
+        name = basename(new URL(url!).pathname) || "video.mp4";
+      }
+      if (!/\.(mp4|mov|webm)$/i.test(name)) name = `${name.replace(/\.[^.]*$/, "")}.mp4`;
+      const form = new FormData();
+      form.set("file", blob, name);
+      form.set("title", title);
+      if (caption) form.set("caption", caption);
+      if (platforms?.length) form.set("platforms", platforms.join(","));
+      if (series) form.set("series", series);
+      if (shortId) form.set("shortId", await resolveShort(shortId));
+      return upload("/shorts/import", form);
+    }),
+  );
+
+  server.registerTool(
+    "review_video",
+    {
+      description:
+        "Have booq's AI watch the final video of a short (frames plus measured facts such as size and sound) and say what is weak: hook, pacing, visuals, text, audio, call to action, brand fit. Returns a score, a list of issues with time and exact fix, and a revisionBrief. Read the issues, remake the video to fix them, then upload_video again with shortId. The short moves to 'Needs revision' when the review says revise.",
+      inputSchema: { id: shortRef, ai: z.string().optional().describe("Optional booq model key, as in generate_script.") },
+    },
+    tool(async ({ id, ai }: { id: string; ai?: string }) => api("POST", `/shorts/${await resolveShort(id)}/review`, ai ? { ai } : {})),
+  );
+
+  server.registerTool(
+    "get_review",
+    { description: "The latest review of a short's video, without running a new one. Null when it was never reviewed.", inputSchema: { id: shortRef } },
+    tool(async ({ id }: { id: string }) => (await api<{ data: unknown }>("GET", `/shorts/${await resolveShort(id)}/review`)).data),
   );
 
   return server;

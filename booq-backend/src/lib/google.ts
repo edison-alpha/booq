@@ -97,7 +97,9 @@ export async function finishLink(code: string, signed: string): Promise<string> 
     const cal = await api<{ id: string }>("https://www.googleapis.com/calendar/v3/calendars/primary", t.access_token);
     await setRaw(tokenName("calendar", ws), t.refresh_token);
     await setRaw(`gcalid:${ws}`, cal.id);
-    return `${back}/integrations/googlecalendar`;
+    // The first sync runs now, so posts that are already scheduled show up in the calendar right away.
+    await syncCalendar(ws).catch(() => undefined);
+    return `${back}/integrations/googlecalendar?connected=1`;
   }
 
   const ch = await api<{ items?: { snippet: { title: string; customUrl?: string }; statistics?: { subscriberCount?: string } }[] }>(
@@ -178,6 +180,31 @@ export async function syncCalendar(ws: string): Promise<{ created: number; updat
     out.removed++;
   }
   return out;
+}
+
+export type GoogleEvent = { id: string; title: string; start: string; end: string; allDay: boolean; link: string | null };
+
+/** Events in the connected calendar between two instants, without the ones booq itself put there. */
+export async function listGoogleEvents(ws: string, from: Date, to: Date): Promise<{ connected: boolean; calendar: string | null; events: GoogleEvent[] }> {
+  const name = tokenName("calendar", ws);
+  const calId = await getRaw(`gcalid:${ws}`);
+  if (!calId || !(await getRaw(name))) return { connected: false, calendar: null, events: [] };
+  const token = await accessToken(name);
+  const url = new URL(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events`);
+  url.search = new URLSearchParams({ timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "250" }).toString();
+  const r = await api<{ items?: { id: string; status?: string; summary?: string; htmlLink?: string; start?: { dateTime?: string; date?: string }; end?: { dateTime?: string; date?: string } }[] }>(url.toString(), token);
+  const ours = new Set((await (await db()).query<{ gcal_event_id: string }>("select gcal_event_id from posts where workspace_id = $1 and gcal_event_id is not null", [ws])).map((x) => x.gcal_event_id));
+  const events = (r.items ?? [])
+    .filter((e) => e.status !== "cancelled" && !ours.has(e.id) && (e.start?.dateTime || e.start?.date))
+    .map((e) => ({
+      id: e.id,
+      title: e.summary?.trim() || "(No title)",
+      start: (e.start?.dateTime ?? e.start?.date)!,
+      end: (e.end?.dateTime ?? e.end?.date ?? e.start?.dateTime ?? e.start?.date)!,
+      allDay: !e.start?.dateTime,
+      link: e.htmlLink ?? null,
+    }));
+  return { connected: true, calendar: calId, events };
 }
 
 /** Removes the event of a post that is being deleted. */

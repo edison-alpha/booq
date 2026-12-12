@@ -15,6 +15,7 @@ import {
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { useGoogleEvents } from "@/lib/api/connect";
 import { usePostAction, usePosts, useUpdatePost } from "@/lib/api/hooks";
 import type { Platform, Post } from "@/lib/api/types";
 import { VIEWS, WEEK } from "@/modules/Calendar/utils/constant";
@@ -37,6 +38,16 @@ export function useCalendar() {
   const [selected, setSelected] = useState(() => new Date());
   const [platforms, setPlatforms] = useState<Platform[]>([]);
   const [dragging, setDragging] = useState<Post | null>(null);
+  const range = {
+    from: startOfWeek(startOfMonth(cursor), WEEK),
+    to: endOfWeek(endOfMonth(cursor), WEEK),
+  };
+  const google = useGoogleEvents(
+    new Date(range.from.getFullYear(), range.from.getMonth(), range.from.getDate()),
+    new Date(range.to.getFullYear(), range.to.getMonth(), range.to.getDate() + 1),
+  );
+  const googleOn = (day: Date) =>
+    (google.data?.events ?? []).filter((e) => isSameDay(new Date(e.start), day));
 
   const posts = useMemo(
     () =>
@@ -84,6 +95,8 @@ export function useCalendar() {
     query,
     posts,
     postsOn,
+    google,
+    googleOn,
     failed: posts.filter((p) => p.status === "failed"),
     view,
     setView: (v: typeof view) => void setView(v),

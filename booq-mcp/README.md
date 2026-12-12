@@ -37,6 +37,14 @@ Read: `booq_overview`, `list_shorts`, `get_short`, `get_script`, `get_storyboard
 
 Generate and change: `create_short`, `update_short`, `write_script` (the agent writes), `generate_script` (booq's AI writes), `rewrite_script_beat`, `generate_storyboard`, `save_storyboard`, `regenerate_panel`, `create_job` (create_video, voice_over, captions, thumbnail, …), `request_revision`, `retry_job`, `cancel_job`.
 
+Upload: `upload_video` sends a finished mp4/mov/webm (a local path or a direct URL, up to 200 MB) to booq. It becomes a short in "Ready to post" with the file as its final video, so scheduling and publishing are managed in booq. Uploaded files land in the Assets folder "Uploads". Pass `shortId` to upload a new version of an existing short.
+
+Review: `review_video` has booq's AI inspect the final video (eight frames plus measured size, length and loudness) and return a score, issues with time, area, severity and a concrete fix, and a `revisionBrief` for the agent that makes version 2. `get_review` reads the latest one. A review that says revise moves the short to "Needs revision" with the brief as its note. The loop: `upload_video` → `review_video` → remake → `upload_video` with `shortId`.
+
+## A separate space for uploads
+
+An API key belongs to one workspace, so the simplest way to keep agent uploads apart is a workspace of their own: create one in booq (for example "Uploads"), make an API key inside it, and use that key for this server. Everything the agent uploads then lands there, with its own pipeline, calendar and connected accounts.
+
 Left to a person in the app: publishing posts, approving storyboards, spending decisions.
 
 ## Hosted at mcp.booq.eac01.xyz

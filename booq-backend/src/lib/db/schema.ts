@@ -370,4 +370,18 @@ create table workspace_docs (
 create index workspace_docs_ws on workspace_docs (workspace_id, created_at);
 `,
   },
+  {
+    id: "009_video_reviews",
+    sql: `
+create table video_reviews (
+  id text primary key,
+  workspace_id text not null references workspaces(id) on delete cascade,
+  short_id text not null references shorts(id) on delete cascade,
+  asset_id text references assets(id) on delete set null,
+  result jsonb not null,
+  created_at timestamptz not null default now()
+);
+create index video_reviews_short on video_reviews (short_id, created_at desc);
+`,
+  },
 ];

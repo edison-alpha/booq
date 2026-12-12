@@ -5,6 +5,7 @@ import { useState } from "react";
 import { cn } from "@/lib/cn";
 import { C } from "@/lib/pipeline-meta";
 import { Button } from "@/components/button/button";
+import { LinkResult } from "@/components/google/link-result";
 import { Logo } from "@/components/icon/logo";
 import { BackLink } from "@/components/layout/back-link";
 import { NotFound } from "@/components/not-found/not-found";
@@ -143,6 +144,7 @@ export function IntegrationDetail({ id }: { id: string }) {
   const rows: string[][] = [];
   return (
     <>
+      <LinkResult what={x.name} />
       <BackLink href="/integrations">Integrations</BackLink>
       <PageHead
         title={x.name}

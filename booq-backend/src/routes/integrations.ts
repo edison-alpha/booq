@@ -7,7 +7,7 @@ import { calendarConnected, unlinkCalendar } from "../lib/google.ts";
 import { hermesStatus } from "../lib/hermes.ts";
 import { q } from "./kit.ts";
 import { noContent, parse } from "../lib/http.ts";
-import { clearSecret, setSecret, type SecretName } from "../lib/secrets.ts";
+import { clearSecret, getRaw, setSecret, type SecretName } from "../lib/secrets.ts";
 import { guarded } from "./kit.ts";
 
 type Cat = Omit<Integration, "enabled" | "note">;
@@ -48,7 +48,7 @@ async function liveState(id: string, ws: string): Promise<{ enabled: boolean; no
   if (id === "freetts") return e.freeTtsUrl ? { enabled: true, note: e.freeTtsUrl } : { enabled: false, note: "No server URL yet" };
   if (id === "fal") return e.falKey ? { enabled: true, note: "Key saved" } : { enabled: false, note: "No API key yet" };
   if (id === "ayrshare") return e.ayrshareKey ? { enabled: true, note: "Key saved" } : { enabled: false, note: "No API key yet" };
-  if (id === "googlecalendar") return (await calendarConnected(ws)) ? { enabled: true, note: "Connected to your primary calendar" } : { enabled: false, note: "Not connected" };
+  if (id === "googlecalendar") return (await calendarConnected(ws)) ? { enabled: true, note: `Connected to ${(await getRaw(`gcalid:${ws}`)) ?? "your primary calendar"}` } : { enabled: false, note: "Not connected" };
   if (id === "youtube") {
     const [r] = await q<{ n: number }>("select count(*)::int as n from accounts where workspace_id = $1 and platform = 'YouTube' and credential_ref = 'google' and status = 'Connected'", [ws]);
     return r.n ? { enabled: true, note: `${r.n} channel${r.n > 1 ? "s" : ""}` } : { enabled: false, note: "No channel connected" };

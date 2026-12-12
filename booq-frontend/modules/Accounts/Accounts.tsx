@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useAccounts } from "@/lib/api/hooks";
 import { Button } from "@/components/button/button";
+import { LinkResult } from "@/components/google/link-result";
 import { PageHead } from "@/components/layout/page-head";
 import { AsyncGrid } from "@/components/loading/async-grid";
 import { AccountCard } from "@/modules/Accounts/components/account-card";
@@ -16,6 +17,7 @@ export function AccountsView() {
 
   return (
     <>
+      <LinkResult what="YouTube" />
       <PageHead
         title="Accounts"
         subtitle="Social accounts used for posting. An expired sign-in holds every scheduled post on that account."

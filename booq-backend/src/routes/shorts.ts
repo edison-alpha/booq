@@ -6,6 +6,9 @@ import { rewriteBeat, timed, writeScript } from "../lib/ai/tasks.ts";
 import { conflict, invalid } from "../lib/errors.ts";
 import { clampLimit, iso, newId, noContent, offsetOf, pageOf, parse } from "../lib/http.ts";
 import { enqueue } from "../lib/jobs.ts";
+import { mimeOf, saveFile, sizeLabel } from "../lib/storage.ts";
+import { probeSeconds } from "../worker/assemble.ts";
+import { reviewVideo } from "../lib/review.ts";
 import * as map from "../lib/map.ts";
 import { guarded, json, nextDisplay, one, ownShort, q, workspaceOf } from "./kit.ts";
 
@@ -140,6 +143,90 @@ export function shortsRoutes(app: AnyElysia) {
       const r = await one(`select ${map.SHORT_COLS} from shorts s where s.id = $1`, [id], "Short");
       return map.short(r);
     }, "Editor", "create shorts"),
+  );
+
+  /**
+   * A finished video made outside booq (for example by Claude through the MCP server). It becomes a short that is
+   * ready to post, with the file as its final video, so scheduling and publishing are managed here.
+   */
+  app.post(
+    "/shorts/import",
+    guarded(
+      async ({ body }, a) => {
+        const f = (body ?? {}) as Record<string, unknown>;
+        const file = f.file;
+        if (!(file instanceof File)) throw invalid("Send the video as a multipart field named file.");
+        const ext = (file.name.split(".").pop() ?? "").toLowerCase();
+        if (!["mp4", "mov", "webm"].includes(ext)) throw invalid("Upload an .mp4, .mov or .webm video.");
+        if (file.size > 200 * 1024 * 1024) throw invalid("Videos can be up to 200 MB.");
+        const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string).trim() : "");
+        const title = text("title") || file.name.replace(/\.[^.]+$/, "");
+        const platforms = text("platforms")
+          .split(",")
+          .map((x) => x.trim())
+          .filter((x): x is (typeof PLATFORMS)[number] => (PLATFORMS as readonly string[]).includes(x));
+        const saved = await saveFile(await file.arrayBuffer(), ext);
+        const seconds = Math.round((await probeSeconds(saved.key)) ?? (Number(text("lengthSec")) || 0));
+        const lengthSec = SHORT_LENGTHS.find((n) => n >= seconds) ?? SHORT_LENGTHS[SHORT_LENGTHS.length - 1]!;
+        const assetId = newId();
+        const existing = text("shortId") ? await ownShort(text("shortId"), a.workspaceId) : null;
+        const shortId = existing?.id ?? newId();
+        const display = await nextDisplay(a.workspaceId, "short");
+        await q(
+          "insert into assets (id, workspace_id, name, kind, size_label, meta, duration, folder, storage_key, mime, size_bytes, created_by) values ($1,$2,$3,'Video',$4,'Uploaded from an agent',$5,'Uploads',$6,$7,$8,$9)",
+          [assetId, a.workspaceId, `${title}.${ext}`, sizeLabel(saved.size), seconds ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : null, saved.key, mimeOf(ext), saved.size, a.user.id],
+        );
+        if (existing) {
+          // A new version of a video booq already knows: it replaces the final file and goes back to ready.
+          await q("delete from asset_usages where short_id = $1 and role = 'final'", [shortId]);
+          await q("update shorts set stage = case when stage in ('Needs revision','Producing') then 'Ready to post' else stage end, revision_note = null, updated_at = now() where id = $1", [shortId]);
+        } else {
+          await q(
+            `insert into shorts (id, workspace_id, display_id, title, series, stage, platforms, length_sec, notes, created_by)
+             values ($1,$2,$3,$4,$5,'Ready to post',$6::jsonb,$7,$8,$9)`,
+            [shortId, a.workspaceId, display, title, text("series") || null, json(platforms), lengthSec, text("caption"), a.user.id],
+          );
+        }
+        await q("insert into asset_usages (asset_id, short_id, role) values ($1,$2,'final')", [assetId, shortId]);
+        const r = await one(`select ${map.SHORT_COLS} from shorts s where s.id = $1`, [shortId], "Short");
+        return { ...map.short(r), assetId, durationSec: seconds || null };
+      },
+      "Editor",
+      "upload videos",
+    ),
+  );
+
+  /** The AI review of the short's final video: what is weak and how to fix it. Newest first via GET. */
+  app.post(
+    "/shorts/:id/review",
+    guarded(
+      async ({ params, body }, a) => {
+        const s = await ownShort(params.id, a.workspaceId);
+        const v = parse(z.object({ ai: z.string().optional() }), body ?? {});
+        const [final] = await q<{ id: string; storage_key: string | null }>(
+          "select a.id, a.storage_key from asset_usages u join assets a on a.id = u.asset_id where u.short_id = $1 and u.role = 'final' order by a.created_at desc limit 1",
+          [s.id],
+        );
+        if (!final?.storage_key) throw invalid("This short has no final video yet. Render it or upload one first.");
+        const review = await withAi(v.ai, () => reviewVideo({ workspaceId: a.workspaceId }, final.storage_key!, { title: s.title, targetSec: s.length_sec, notes: s.notes }));
+        const id = newId();
+        await q("insert into video_reviews (id, workspace_id, short_id, asset_id, result) values ($1,$2,$3,$4,$5::jsonb)", [id, a.workspaceId, s.id, final.id, json(review)]);
+        if (review.verdict === "revise" && ["Ready to post", "Producing"].includes(s.stage))
+          await q("update shorts set stage = 'Needs revision', revision_note = $2, updated_at = now() where id = $1", [s.id, review.revisionBrief.slice(0, 2000)]);
+        return { ...review, id, at: new Date().toISOString() };
+      },
+      "Editor",
+      "review videos",
+    ),
+  );
+
+  app.get(
+    "/shorts/:id/review",
+    guarded(async ({ params }, a) => {
+      await ownShort(params.id, a.workspaceId);
+      const [r] = await q<{ id: string; result: unknown; created_at: string | Date }>("select id, result, created_at from video_reviews where short_id = $1 order by created_at desc limit 1", [params.id]);
+      return { data: r ? { ...(r.result as object), id: r.id, at: iso(r.created_at) } : null };
+    }),
   );
 
   /** Removes a short from the pipeline. Its files stay in Assets. A short with a job still running cannot be removed. */

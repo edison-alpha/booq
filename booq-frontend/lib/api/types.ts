@@ -429,6 +429,37 @@ export interface HermesStatus {
   providers: HermesProvider[];
 }
 
+export const REVIEW_AREAS = [
+  "hook",
+  "pacing",
+  "visual",
+  "audio",
+  "text",
+  "cta",
+  "format",
+  "brand",
+] as const;
+
+/** What booq's AI found wrong with a finished video, written so another AI can act on it. */
+export interface VideoReview {
+  id?: string;
+  score: number;
+  verdict: "ready" | "revise";
+  summary: string;
+  strengths: string[];
+  issues: {
+    atSec: number | null;
+    area: (typeof REVIEW_AREAS)[number];
+    severity: "high" | "medium" | "low";
+    problem: string;
+    fix: string;
+  }[];
+  /** One paragraph to hand to the AI that makes version 2. */
+  revisionBrief: string;
+  measured: { seconds: number; width: number; height: number; hasAudio: boolean };
+  at?: string;
+}
+
 export const DOC_KINDS = ["prd", "brand_assets", "brand_kit"] as const;
 export type DocKind = (typeof DOC_KINDS)[number];
 

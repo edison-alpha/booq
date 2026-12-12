@@ -184,21 +184,27 @@ export function googleStart(request?: Request): Response {
 /** Returns from linking YouTube or Calendar. The signed state says who started it and where to send them back. */
 async function linkCallback(url: URL, signed: string): Promise<Response> {
   let back = env().appOrigin;
+  let kind = "youtube";
   try {
     const part = signed.split(".")[1];
-    const b = part && (JSON.parse(Buffer.from(part, "base64url").toString()) as { back?: string }).back;
-    if (b && env().appOrigins.includes(b)) back = b;
+    const claims = part ? (JSON.parse(Buffer.from(part, "base64url").toString()) as { back?: string; k?: string }) : {};
+    if (claims.back && env().appOrigins.includes(claims.back)) back = claims.back;
+    if (claims.k) kind = claims.k;
   } catch {
     /* an unreadable state falls back to the default origin below */
   }
-  if (url.searchParams.get("error")) return fail("Google access was canceled.", back);
+  const home = kind === "calendar" ? "/integrations/googlecalendar" : "/accounts";
+  if (url.searchParams.get("error")) {
+    const why = url.searchParams.get("error") === "access_denied" ? "Google access was canceled, or this Google account is not on the app's list of test users." : `Google refused the connection (${url.searchParams.get("error")}).`;
+    return redirect(`${back}${home}?error=${encodeURIComponent(why)}`);
+  }
   try {
     const to = await finishLink(url.searchParams.get("code") ?? "", signed);
     return redirect(to);
   } catch (e) {
     const msg = e instanceof AppError ? e.message : "Could not connect Google. Try again.";
     if (!(e instanceof AppError)) log("auth.link_failed", { error: (e as Error).message }, "error");
-    return redirect(`${back}/accounts?error=${encodeURIComponent(msg)}`);
+    return redirect(`${back}${home}?error=${encodeURIComponent(msg)}`);
   }
 }
 

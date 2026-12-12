@@ -2,7 +2,7 @@ import type { AnyElysia } from "elysia";
 import { z } from "zod";
 import { env } from "../lib/env.ts";
 import { invalid, notFound } from "../lib/errors.ts";
-import { dropCalendarEvent, linkUrl, syncCalendar } from "../lib/google.ts";
+import { dropCalendarEvent, linkUrl, listGoogleEvents, syncCalendar } from "../lib/google.ts";
 import { noContent, parse } from "../lib/http.ts";
 import { publicFileUrl, syncSocialAccounts, validSignature } from "../lib/publish.ts";
 import { fileResponse, validKey } from "../lib/storage.ts";
@@ -23,6 +23,16 @@ export function connectRoutes(app: AnyElysia) {
       "Admin",
       "connect Google",
     ),
+  );
+
+  /** What is already in the connected Google Calendar in a date range, so the team sees clashes before scheduling. */
+  app.get(
+    "/calendar/google",
+    guarded(async ({ query }, a) => {
+      const v = parse(z.object({ from: z.coerce.date(), to: z.coerce.date() }), query);
+      if (v.to.getTime() - v.from.getTime() > 62 * 86_400_000) throw invalid("Ask for at most two months at a time.");
+      return listGoogleEvents(a.workspaceId, v.from, v.to);
+    }),
   );
 
   app.post(

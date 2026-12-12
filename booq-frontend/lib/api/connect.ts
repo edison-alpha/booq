@@ -85,3 +85,24 @@ export async function downloadAssets(ids: string[]) {
     a.click();
   }
 }
+
+export type GoogleEvent = {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+  link: string | null;
+};
+
+/** What is already in the connected Google Calendar between two days. Empty and disconnected is not an error. */
+export const useGoogleEvents = (from: Date, to: Date) =>
+  useQuery({
+    queryKey: ["google-events", from.toISOString(), to.toISOString()],
+    queryFn: () =>
+      api<{ connected: boolean; calendar: string | null; events: GoogleEvent[] }>(
+        `/calendar/google?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`,
+      ),
+    staleTime: 60_000,
+    retry: false,
+  });
