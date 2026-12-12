@@ -82,10 +82,9 @@ export function Side() {
           <span className="text-xs text-t3">MCP tools from your connectors</span>
         </div>
         {[
-          ["Pipeline", "Read and add shorts", "kanban", true],
-          ["Calendar", "Read and schedule posts", "calendar", true],
-          ["Inbox", "Read comments, draft replies", "inbox", true],
-          ["Analytics", "Read numbers", "chart", true],
+          ["Projects", "Read projects and progress", "kanban", true],
+          ["Tasks", "Read, add and update tasks, comment", "check", true],
+          ["Video review", "Watch an attached video, list fixes", "eye", true],
           ["Publish", "Post to accounts", "send", false],
         ].map(([n, d, ic, on]) => (
           <div

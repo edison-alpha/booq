@@ -40,8 +40,8 @@ export function Thread({ m }: { m: InboxMessage }) {
               platforms={[m.platform]}
               size={12}
             />
-            {m.kind === "DM" ? "Direct message" : `Comment${m.onShort ? ` on ${m.onShort}` : ""}`}{" "}
-            · {relative(m.at)}
+            {m.kind === "DM" ? "Direct message" : `Comment${m.onShort ? ` on ${m.onShort}` : ""}`} ·{" "}
+            {relative(m.at)}
           </span>
         </div>
         <Chip tone={TAG_TONE[m.tag]}>{TAG_LABEL[m.tag]}</Chip>

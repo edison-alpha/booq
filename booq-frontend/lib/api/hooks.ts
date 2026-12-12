@@ -240,7 +240,12 @@ export function useAgentMutations() {
         model?: string;
         images?: { mime: string; data: string }[];
       }) => api<AgentState>("/agent/messages", { method: "POST", body: JSON.stringify(v) }),
-      onSuccess: set,
+      onSuccess: (s) => {
+        set(s);
+        // The agent may have created or changed tasks.
+        void qc.invalidateQueries({ queryKey: ["tasks"] });
+        void qc.invalidateQueries({ queryKey: ["projects"] });
+      },
     }),
     addIdeas: useMutation({
       mutationFn: (v: { messageId: string; index: number | "all" }) =>

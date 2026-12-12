@@ -20,6 +20,15 @@ export function Thumb({ a, tall }: { a: Asset; tall?: number }) {
         <img
           src={cover}
           alt=""
+          loading="lazy"
+          className="size-full object-cover"
+        />
+      ) : a.kind === "Video" && a.url ? (
+        <video
+          src={`${a.url}#t=0.5`}
+          preload="metadata"
+          muted
+          playsInline
           className="size-full object-cover"
         />
       ) : a.kind === "Audio" ? (
@@ -52,7 +61,7 @@ export function Thumb({ a, tall }: { a: Asset; tall?: number }) {
           <span className="text-[13px] text-t3">{a.kind}</span>
         </div>
       )}
-      {cover && a.kind === "Video" && (
+      {a.kind === "Video" && a.url && (
         <span className="absolute inset-0 grid place-items-center">
           <span className="grid size-[22px] place-items-center rounded-full bg-black/50">
             <Icon
@@ -63,7 +72,7 @@ export function Thumb({ a, tall }: { a: Asset; tall?: number }) {
           </span>
         </span>
       )}
-      {cover && a.duration && (
+      {(cover || a.url) && a.duration && (
         <span className="absolute bottom-1.5 right-1.5 rounded bg-black/60 px-1.5 font-mono text-[11px] text-white">
           {a.duration}
         </span>

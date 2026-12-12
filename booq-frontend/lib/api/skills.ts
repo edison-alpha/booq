@@ -38,7 +38,10 @@ export function useSkillActions() {
     }),
     addCustom: useMutation({
       mutationFn: (v: { name: string; content: string }) =>
-        api<{ data: HermesSkill[] }>("/hermes/skills/custom", { method: "POST", body: JSON.stringify(v) }),
+        api<{ data: HermesSkill[] }>("/hermes/skills/custom", {
+          method: "POST",
+          body: JSON.stringify(v),
+        }),
       onSuccess: done,
     }),
     remove: useMutation({

@@ -1,10 +1,13 @@
 import type { Provider } from "@/modules/Agent/@types/type";
 
 export const STARTERS = [
-  ["Find ideas from comments", "Read this week's comments and suggest 5 shorts"],
-  ["Plan next week", "Fill empty days on the calendar with shorts from Ideas"],
-  ["Fix failed jobs", "Look at failed renders and retry the ones that can be fixed"],
-  ["Reply to comments", "Draft replies for unread comments"],
+  ["What is open today", "List my open tasks and tell me which to do first"],
+  [
+    "Add a task",
+    "Create a task in the Content Pipeline project: review the latest video, high priority, assign it to me",
+  ],
+  ["Review a video", "Open the task with the newest video, review it and list what to fix"],
+  ["Turn a review into tasks", "Read the last video review and create one task per issue"],
 ] as const;
 
 export const MODES = ["Auto", "Plan first", "Ask before each step"] as const;

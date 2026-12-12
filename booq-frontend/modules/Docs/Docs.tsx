@@ -8,6 +8,7 @@ import { Icon } from "@/components/icon/icon";
 import { PageHead } from "@/components/layout/page-head";
 import {
   AI_PROMPT,
+  CONNECTOR_URL,
   API_URL,
   LOCAL_CLI,
   LOCAL_JSON,
@@ -68,7 +69,7 @@ export function Docs() {
     <>
       <PageHead
         title="Docs"
-        subtitle="Let Claude Code, Cursor or any MCP-capable AI work inside booq: make videos, upload finished ones, and get a review of what to fix."
+        subtitle="Let Claude Code, Cursor or any MCP-capable AI work inside booq: plan projects, manage tasks, attach files and get a review of what to fix in a video."
       />
       <nav
         aria-label="On this page"
@@ -100,13 +101,13 @@ export function Docs() {
             it cannot publish or approve.
           </li>
           <li>
-            To keep an agent&apos;s uploads apart from your studio, make a workspace such as
-            &ldquo;Uploads&rdquo; first and create the key inside it.
+            To keep an agent&apos;s work apart from your own, make a workspace such as &ldquo;Agent
+            work&rdquo; first and create the key inside it.
           </li>
           <li>Replace booq_YOUR_KEY below with your key, then run or paste one of the setups.</li>
           <li>
-            Check it: ask the AI to call booq_overview. It should answer with your name and pipeline
-            counts.
+            Check it: ask the AI to call workspace_overview. It should answer with your name and
+            projects counts.
           </li>
         </ol>
         <CopyBlock
@@ -117,8 +118,17 @@ export function Docs() {
           label="Cursor, Windsurf or Claude Desktop, remote (JSON)"
           text={REMOTE_JSON}
         />
+        <CopyBlock
+          label="Claude.ai custom connector: paste this as the URL, choose No sign-in, add no headers"
+          text={CONNECTOR_URL}
+        />
         <p className="text-xs text-t3">
-          Remote server: {MCP_URL}. It cannot read files on your computer, so upload_video there
+          The Claude connector dialog mistakes a missing sign-in for OAuth, which booq does not
+          have. With the key in the address it connects without that step. Treat that address like a
+          password: it is never written to the server log, but do not share it.
+        </p>
+        <p className="text-xs text-t3">
+          Remote server: {MCP_URL}. It cannot read files on your computer, so attach_file there
           takes a url. To upload a file from your own disk, use the local setup, which needs{" "}
           <a
             href="https://bun.sh"
@@ -147,8 +157,8 @@ export function Docs() {
       <Card id="prompt">
         <h2 className="text-[15px] font-bold">Paste to your AI</h2>
         <p className="text-[13px] text-t2">
-          Give this to the AI once the connection works. It sets the rules and the loop: upload,
-          review, fix, upload again as a new version, review again.
+          Give this to the AI once the connection works. It sets the rules and the loop: attach,
+          review, fix, attach the new version, review again.
         </p>
         <CopyBlock
           label="Instructions for the AI"

@@ -33,13 +33,15 @@ It calls the booq REST API with a workspace API key, so booq's own roles apply (
 
 ## Tools
 
-Read: `booq_overview`, `list_shorts`, `get_short`, `get_script`, `get_storyboard`, `list_jobs`, `get_job`, `calendar`, `analytics`.
+Read: `workspace_overview`, `list_projects`, `list_tasks`, `get_task`.
 
-Generate and change: `create_short`, `update_short`, `write_script` (the agent writes), `generate_script` (booq's AI writes), `rewrite_script_beat`, `generate_storyboard`, `save_storyboard`, `regenerate_panel`, `create_job` (create_video, voice_over, captions, thumbnail, …), `request_revision`, `retry_job`, `cancel_job`.
+Change: `create_project`, `create_task`, `update_task` (status, priority, assignee, due date), `comment_task`.
 
-Upload: `upload_video` sends a finished mp4/mov/webm (a local path or a direct URL, up to 200 MB) to booq. It becomes a short in "Ready to post" with the file as its final video, so scheduling and publishing are managed in booq. Uploaded files land in the Assets folder "Uploads". Pass `shortId` to upload a new version of an existing short.
+Files: `attach_file` (path, url or base64), `prepare_task_upload` (one-time curl command that sends a file straight to a task).
 
-Review: `review_video` has booq's AI inspect the final video (eight frames plus measured size, length and loudness) and return a score, issues with time, area, severity and a concrete fix, and a `revisionBrief` for the agent that makes version 2. `get_review` reads the latest one. A review that says revise moves the short to "Needs revision" with the brief as its note. The loop: `upload_video` → `review_video` → remake → `upload_video` with `shortId`.
+Review: `review_task_video` has booq's AI inspect a video attached to a task (eight frames plus measured size, length and loudness) and return a score, issues with time, area, severity and a concrete fix, and a `revisionBrief`. The result is saved on the attachment and posted as a task comment. The loop: `attach_file` → `review_task_video` → remake → attach the new version → review again.
+
+The video-generation tools (shorts, scripts, storyboards, jobs, `upload_video`, `review_video`) are off by default. Set `BOOQ_GENERATE=1` to expose them.
 
 ## A separate space for uploads
 

@@ -262,3 +262,139 @@ test("import: an uploaded video becomes a ready-to-post short with a final video
   const r2 = await app.handle(new Request("http://localhost:3400/api/shorts/import", { method: "POST", headers: { cookie, origin: "http://localhost:3500" }, body: bad }));
   expect(r2.status).toBe(400);
 });
+
+test("upload ticket: a one-time address takes the file without any login", async () => {
+  const t = await call("POST", "/uploads/ticket", { title: "From ticket", platforms: "YouTube" });
+  expect(t.status).toBe(200);
+  expect(t.body.curl).toContain("/api/uploads/");
+  const path = new URL(t.body.url).pathname;
+  const send = () => {
+    const form = new FormData();
+    form.set("file", new File([new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112])], "clip.mp4", { type: "video/mp4" }));
+    return app.handle(new Request(`http://localhost:3400${path}`, { method: "POST", body: form }));
+  };
+  const ok = await send();
+  const body = (await ok.json()) as { title: string; stage: string; platforms: string[] };
+  expect(ok.status).toBe(200);
+  expect(body.title).toBe("From ticket");
+  expect(body.stage).toBe("Ready to post");
+  expect(body.platforms).toEqual(["YouTube"]);
+  expect((await send()).status).toBe(409);
+  const bad = await app.handle(new Request("http://localhost:3400/api/uploads/not-a-ticket", { method: "POST", body: new FormData() }));
+  expect(bad.status).toBe(401);
+});
+
+test("projects and tasks: create, move, comment, attach, filter", async () => {
+  const p = await call("POST", "/projects", { name: "Launch week" });
+  expect(p.status).toBe(200);
+  expect(p.body.displayId).toBe("P-1");
+  const t = await call("POST", "/tasks", { projectId: p.body.id, title: "Edit teaser", priority: "high", dueDate: "2026-12-20", assigneeId: "m1" });
+  expect(t.status).toBe(200);
+  expect(t.body.displayId).toBe("T-1");
+  expect(t.body.assigneeName).toBe("Owner");
+  expect((await call("POST", "/tasks", { projectId: p.body.id, title: "x", assigneeId: "nobody" })).status).toBe(400);
+  const moved = await call("PATCH", `/tasks/${t.body.id}`, { status: "done" });
+  expect(moved.body.status).toBe("done");
+  expect(moved.body.completedAt).not.toBeNull();
+  expect((await call("GET", `/tasks?project=${p.body.id}&status=done`)).body.data).toHaveLength(1);
+  expect((await call("GET", "/tasks?mine=1")).body.data).toHaveLength(1);
+  const c = await call("POST", `/tasks/${t.body.id}/comments`, { body: "Looks good" });
+  expect(c.body.data[0].author).toBe("Owner");
+  const form = new FormData();
+  form.set("file", new File([new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112])], "teaser.mp4", { type: "video/mp4" }));
+  const att = await app.handle(new Request(`http://localhost:3400/api/tasks/${t.body.id}/attachments`, { method: "POST", headers: { cookie, origin: "http://localhost:3500" }, body: form }));
+  const attBody = (await att.json()) as { data: { name: string; kind: string; stored: boolean }[] };
+  expect(att.status).toBe(200);
+  expect(attBody.data[0]).toMatchObject({ name: "teaser.mp4", kind: "Video", stored: true });
+  const detail = await call("GET", `/tasks/${t.body.id}`);
+  expect(detail.body.attachments).toBe(1);
+  expect(detail.body.commentList).toHaveLength(1);
+  expect((await call("GET", "/projects")).body.data[0]).toMatchObject({ tasks: 1, done: 1 });
+  expect((await call("DELETE", `/tasks/${t.body.id}`)).status).toBe(204);
+});
+
+test("custom statuses with groups, and project docs", async () => {
+  const p = await call("POST", "/projects", { name: "Statuses" });
+  expect(p.body.statuses.map((x: any) => x.name)).toEqual(["Backlog", "To do", "In progress", "In review", "Done", "Complete"]);
+  const added = await call("POST", `/projects/${p.body.id}/statuses`, { name: "Blocked", color: "#ef4444", group: "active" });
+  expect(added.status).toBe(200);
+  expect((await call("POST", `/projects/${p.body.id}/statuses`, { name: "blocked", color: "#ef4444", group: "active" })).status).toBe(400);
+  const blocked = added.body.data.find((x: any) => x.name === "Blocked");
+  const t = await call("POST", "/tasks", { projectId: p.body.id, title: "Stuck", status: "Blocked" });
+  expect(t.body).toMatchObject({ status: blocked.key, statusName: "Blocked", statusColor: "#ef4444", statusGroup: "active" });
+  expect((await call("POST", "/tasks", { projectId: p.body.id, title: "Bad", status: "Nope" })).status).toBe(400);
+  expect((await call("PATCH", `/statuses/${blocked.id}`, { color: "#0ea5e9", group: "done" })).status).toBe(200);
+  const after = await call("GET", `/tasks/${t.body.id}`);
+  expect(after.body).toMatchObject({ statusColor: "#0ea5e9", statusGroup: "done" });
+  expect(after.body.completedAt).not.toBeNull();
+  expect((await call("DELETE", `/statuses/${blocked.id}`)).status).toBe(400);
+  const todo = added.body.data.find((x: any) => x.key === "todo");
+  expect((await call("DELETE", `/statuses/${blocked.id}?moveTo=${todo.id}`)).status).toBe(204);
+  expect((await call("GET", `/tasks/${t.body.id}`)).body.status).toBe("todo");
+  const d = await call("POST", `/projects/${p.body.id}/docs`, { title: "Brief", body: "Hello" });
+  expect(d.status).toBe(200);
+  expect((await call("PATCH", `/docs/${d.body.id}`, { body: "Hello world" })).body.body).toBe("Hello world");
+  expect((await call("GET", `/projects/${p.body.id}/docs`)).body.data).toHaveLength(1);
+  expect((await call("DELETE", `/docs/${d.body.id}`)).status).toBe(204);
+});
+
+test("spaces, folders, lists and docs nest the way the sidebar shows them", async () => {
+  const sp = await call("POST", "/spaces", { name: "Studio", color: "#ef4444" });
+  expect(sp.status).toBe(200);
+  const fo = await call("POST", "/folders", { spaceId: sp.body.id, name: "Series" });
+  expect(fo.body.spaceId).toBe(sp.body.id);
+  const list = await call("POST", "/projects", { name: "In folder", folderId: fo.body.id });
+  expect(list.body).toMatchObject({ spaceId: sp.body.id, folderId: fo.body.id });
+  const other = await call("POST", "/spaces", { name: "Other" });
+  expect((await call("POST", "/projects", { name: "Bad", spaceId: other.body.id, folderId: fo.body.id })).status).toBe(400);
+  const doc = await call("POST", "/docs", { title: "Brief", spaceId: sp.body.id, folderId: fo.body.id });
+  expect(doc.body).toMatchObject({ projectId: null, folderId: fo.body.id });
+  expect((await call("GET", "/docs")).body.data.some((d: any) => d.id === doc.body.id)).toBe(true);
+  expect((await call("DELETE", `/folders/${fo.body.id}`)).status).toBe(204);
+  const moved = (await call("GET", "/projects")).body.data.find((p: any) => p.id === list.body.id);
+  expect(moved).toMatchObject({ spaceId: sp.body.id, folderId: null });
+  expect((await call("GET", `/docs/${doc.body.id}`)).body.folderId).toBeNull();
+  expect((await call("DELETE", `/spaces/${sp.body.id}`)).status).toBe(204);
+  const loose = (await call("GET", "/projects")).body.data.find((p: any) => p.id === list.body.id);
+  expect(loose.spaceId).toBeNull();
+  expect((await call("GET", "/spaces")).body.spaces.map((x: any) => x.name)).toEqual(["Other"]);
+});
+
+test("agent project tools read and write real tasks", async () => {
+  const { runPmTool } = await import("../src/routes/projects.ts");
+  const who = { id: "u1", name: "Owner" };
+  const proj = await call("POST", "/projects", { name: "Agent project" });
+  const made = await runPmTool("w1", who, "create_task", { project: "Agent project", title: "Cut the intro", priority: "urgent", assignee: "me", due_date: "2026-12-24" });
+  expect(made?.text).toContain("Created T-");
+  const id = made!.text.match(/T-\d+/)![0];
+  expect((await runPmTool("w1", who, "create_task", { project: "Nope", title: "x" }))?.text).toContain("No project");
+  expect((await runPmTool("w1", who, "update_task", { id, status: "review", assignee: "none" }))?.text).toContain("review");
+  expect((await runPmTool("w1", who, "comment_task", { id, body: "Check the hook" }))?.detail).toBe("commented");
+  const listed = JSON.parse((await runPmTool("w1", who, "list_tasks", { project: proj.body.displayId, status: "review" }))!.text);
+  expect(listed[0]).toMatchObject({ id, status: "review", priority: "urgent", assignee: null });
+  const got = JSON.parse((await runPmTool("w1", who, "get_task", { id }))!.text);
+  expect(got.comments[0]).toContain("Check the hook");
+  expect(await runPmTool("w1", who, "list_shorts", {})).toBeNull();
+});
+
+test("a task can have several assignees and raises a due alert once", async () => {
+  const d = await db();
+  await d.query("insert into members (id, workspace_id, email, name, role) values ('m2','w1','sam@example.com','Sam','Editor')");
+  const p = await call("POST", "/projects", { name: "Alerts" });
+  const today = new Date().toISOString().slice(0, 10);
+  const t = await call("POST", "/tasks", { projectId: p.body.id, title: "Ship it", assigneeIds: ["m1", "m2"], dueDate: today });
+  expect(t.status).toBe(200);
+  expect(t.body.assignees.map((a: any) => a.name)).toEqual(["Owner", "Sam"]);
+  expect(t.body.assigneeId).toBe("m1");
+  const one = await call("PATCH", `/tasks/${t.body.id}`, { assigneeIds: ["m2"] });
+  expect(one.body.assignees.map((a: any) => a.id)).toEqual(["m2"]);
+  expect(one.body.assigneeId).toBe("m2");
+  expect((await call("PATCH", `/tasks/${t.body.id}`, { assigneeIds: ["nobody"] })).status).toBe(400);
+  const { runDueAlerts } = await import("../src/routes/projects.ts");
+  expect(await runDueAlerts()).toBe(1);
+  expect(await runDueAlerts()).toBe(0);
+  const list = await call("GET", "/notifications");
+  expect(list.body.data.some((n: any) => n.kind === "Tasks" && n.title.includes("due today"))).toBe(true);
+  await call("PATCH", `/tasks/${t.body.id}`, { dueDate: today });
+  expect(await runDueAlerts()).toBe(1);
+});

@@ -3,14 +3,60 @@ import { z } from "zod";
 import { PLATFORMS, SHORT_LENGTHS, STAGES, type ShortDetail, type ShortLength, type Stage } from "@booq/api-types";
 import { withAi } from "../lib/ai/choice.ts";
 import { rewriteBeat, timed, writeScript } from "../lib/ai/tasks.ts";
-import { conflict, invalid } from "../lib/errors.ts";
+import { SignJWT, jwtVerify } from "jose";
+import { secret } from "../lib/auth.ts";
+import { env } from "../lib/env.ts";
+import { AppError, conflict, invalid } from "../lib/errors.ts";
 import { clampLimit, iso, newId, noContent, offsetOf, pageOf, parse } from "../lib/http.ts";
 import { enqueue } from "../lib/jobs.ts";
 import { mimeOf, saveFile, sizeLabel } from "../lib/storage.ts";
 import { probeSeconds } from "../worker/assemble.ts";
 import { reviewVideo } from "../lib/review.ts";
+import { attachFile } from "./projects.ts";
 import * as map from "../lib/map.ts";
 import { guarded, json, nextDisplay, one, ownShort, q, workspaceOf } from "./kit.ts";
+
+/** A finished video becomes a short that is ready to post, or a new version of an existing short (field shortId). */
+export async function importVideo(a: { workspaceId: string; user: { id: string } }, f: Record<string, unknown>) {
+  const file = f.file;
+  if (!(file instanceof File)) throw invalid("Send the video as a multipart field named file.");
+  const ext = (file.name.split(".").pop() ?? "").toLowerCase();
+  if (!["mp4", "mov", "webm"].includes(ext)) throw invalid("Upload an .mp4, .mov or .webm video.");
+  if (file.size > 200 * 1024 * 1024) throw invalid("Videos can be up to 200 MB.");
+  const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string).trim() : "");
+  const title = text("title") || file.name.replace(/\.[^.]+$/, "");
+  const platforms = text("platforms")
+    .split(",")
+    .map((x) => x.trim())
+    .filter((x): x is (typeof PLATFORMS)[number] => (PLATFORMS as readonly string[]).includes(x));
+  const saved = await saveFile(await file.arrayBuffer(), ext);
+  const seconds = Math.round((await probeSeconds(saved.key)) ?? (Number(text("lengthSec")) || 0));
+  const lengthSec = SHORT_LENGTHS.find((n) => n >= seconds) ?? SHORT_LENGTHS[SHORT_LENGTHS.length - 1]!;
+  const assetId = newId();
+  const existing = text("shortId") ? await ownShort(text("shortId"), a.workspaceId) : null;
+  const shortId = existing?.id ?? newId();
+  const display = await nextDisplay(a.workspaceId, "short");
+  await q(
+    "insert into assets (id, workspace_id, name, kind, size_label, meta, duration, folder, storage_key, mime, size_bytes, created_by) values ($1,$2,$3,'Video',$4,'Uploaded from an agent',$5,'Uploads',$6,$7,$8,$9)",
+    [assetId, a.workspaceId, `${title}.${ext}`, sizeLabel(saved.size), seconds ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : null, saved.key, mimeOf(ext), saved.size, a.user.id],
+  );
+  if (existing) {
+    // A new version of a video booq already knows: it replaces the final file and goes back to ready.
+    await q("delete from asset_usages where short_id = $1 and role = 'final'", [shortId]);
+    await q("update shorts set stage = case when stage in ('Needs revision','Producing') then 'Ready to post' else stage end, revision_note = null, updated_at = now() where id = $1", [shortId]);
+  } else {
+    await q(
+      `insert into shorts (id, workspace_id, display_id, title, series, stage, platforms, length_sec, notes, created_by)
+       values ($1,$2,$3,$4,$5,'Ready to post',$6::jsonb,$7,$8,$9)`,
+      [shortId, a.workspaceId, display, title, text("series") || null, json(platforms), lengthSec, text("caption"), a.user.id],
+    );
+  }
+  await q("insert into asset_usages (asset_id, short_id, role) values ($1,$2,'final')", [assetId, shortId]);
+  const r = await one(`select ${map.SHORT_COLS} from shorts s where s.id = $1`, [shortId], "Short");
+  return { ...map.short(r), assetId, durationSec: seconds || null };
+}
+
+const usedTickets = new Set<string>();
 
 /** Manual moves, from the short state machine. Moving back to Ideas is always allowed. */
 const MOVES: Partial<Record<Stage, Stage[]>> = {
@@ -151,50 +197,61 @@ export function shortsRoutes(app: AnyElysia) {
    */
   app.post(
     "/shorts/import",
+    guarded(({ body }, a) => importVideo(a, (body ?? {}) as Record<string, unknown>), "Editor", "upload videos"),
+  );
+
+  /**
+   * A one-time upload address for a finished video, so an agent can send the file straight to booq with curl
+   * instead of hosting it somewhere first. The address works for 30 minutes and for one upload.
+   */
+  app.post(
+    "/uploads/ticket",
     guarded(
       async ({ body }, a) => {
-        const f = (body ?? {}) as Record<string, unknown>;
-        const file = f.file;
-        if (!(file instanceof File)) throw invalid("Send the video as a multipart field named file.");
-        const ext = (file.name.split(".").pop() ?? "").toLowerCase();
-        if (!["mp4", "mov", "webm"].includes(ext)) throw invalid("Upload an .mp4, .mov or .webm video.");
-        if (file.size > 200 * 1024 * 1024) throw invalid("Videos can be up to 200 MB.");
-        const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string).trim() : "");
-        const title = text("title") || file.name.replace(/\.[^.]+$/, "");
-        const platforms = text("platforms")
-          .split(",")
-          .map((x) => x.trim())
-          .filter((x): x is (typeof PLATFORMS)[number] => (PLATFORMS as readonly string[]).includes(x));
-        const saved = await saveFile(await file.arrayBuffer(), ext);
-        const seconds = Math.round((await probeSeconds(saved.key)) ?? (Number(text("lengthSec")) || 0));
-        const lengthSec = SHORT_LENGTHS.find((n) => n >= seconds) ?? SHORT_LENGTHS[SHORT_LENGTHS.length - 1]!;
-        const assetId = newId();
-        const existing = text("shortId") ? await ownShort(text("shortId"), a.workspaceId) : null;
-        const shortId = existing?.id ?? newId();
-        const display = await nextDisplay(a.workspaceId, "short");
-        await q(
-          "insert into assets (id, workspace_id, name, kind, size_label, meta, duration, folder, storage_key, mime, size_bytes, created_by) values ($1,$2,$3,'Video',$4,'Uploaded from an agent',$5,'Uploads',$6,$7,$8,$9)",
-          [assetId, a.workspaceId, `${title}.${ext}`, sizeLabel(saved.size), seconds ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : null, saved.key, mimeOf(ext), saved.size, a.user.id],
+        const v = parse(
+          z.object({ title: z.string().trim().max(200).optional(), caption: z.string().max(5000).optional(), platforms: z.string().max(200).optional(), series: z.string().max(120).optional(), shortId: z.string().max(80).optional(), taskId: z.string().max(80).optional() }),
+          body ?? {},
         );
-        if (existing) {
-          // A new version of a video booq already knows: it replaces the final file and goes back to ready.
-          await q("delete from asset_usages where short_id = $1 and role = 'final'", [shortId]);
-          await q("update shorts set stage = case when stage in ('Needs revision','Producing') then 'Ready to post' else stage end, revision_note = null, updated_at = now() where id = $1", [shortId]);
-        } else {
-          await q(
-            `insert into shorts (id, workspace_id, display_id, title, series, stage, platforms, length_sec, notes, created_by)
-             values ($1,$2,$3,$4,$5,'Ready to post',$6::jsonb,$7,$8,$9)`,
-            [shortId, a.workspaceId, display, title, text("series") || null, json(platforms), lengthSec, text("caption"), a.user.id],
-          );
-        }
-        await q("insert into asset_usages (asset_id, short_id, role) values ($1,$2,'final')", [assetId, shortId]);
-        const r = await one(`select ${map.SHORT_COLS} from shorts s where s.id = $1`, [shortId], "Short");
-        return { ...map.short(r), assetId, durationSec: seconds || null };
+        if (v.shortId) await ownShort(v.shortId, a.workspaceId);
+        if (v.taskId) await one("select id from tasks where id = $1 and workspace_id = $2", [v.taskId, a.workspaceId], "Task");
+        const jti = newId();
+        const token = await new SignJWT({ ws: a.workspaceId, u: a.user.id, meta: v, kind: "upload" }).setProtectedHeader({ alg: "HS256" }).setJti(jti).setExpirationTime("30m").sign(secret());
+        const url = `${env().apiOrigin}/api/uploads/${token}`;
+        return { url, expiresInMinutes: 30, curl: `curl -sS -X POST -F "file=@/path/to/video.mp4" "${url}"` };
       },
       "Editor",
       "upload videos",
     ),
   );
+
+  /** Takes the file for a ticket. The ticket is the credential, so no cookie or key is needed. */
+  app.post("/uploads/:token", async ({ params, request }: any) => {
+    let claims: { ws?: string; u?: string; jti?: string; kind?: string; meta?: Record<string, string> };
+    try {
+      claims = (await jwtVerify(params.token, secret())).payload as typeof claims;
+    } catch {
+      throw new AppError(401, "upload.bad_ticket", "This upload address has expired or is not valid. Ask for a new one.");
+    }
+    if (claims.kind !== "upload" || !claims.ws || !claims.u || !claims.jti) throw new AppError(401, "upload.bad_ticket", "This upload address is not valid.");
+    if (usedTickets.has(claims.jti)) throw conflict("upload.used", "This upload address was already used. Ask for a new one.");
+    let form: Awaited<ReturnType<Request["formData"]>>;
+    try {
+      form = await (request as Request).formData();
+    } catch {
+      throw invalid("Send the video as multipart form data with a field named file.");
+    }
+    const file = form.get("file");
+    if (claims.meta?.taskId) {
+      if (!(file instanceof File)) throw invalid("Send the file as a multipart field named file.");
+      const data = await attachFile(claims.ws, claims.u, claims.meta.taskId, file);
+      usedTickets.add(claims.jti);
+      return { data };
+    }
+    const fields: Record<string, unknown> = { ...(claims.meta ?? {}), file };
+    const out = await importVideo({ workspaceId: claims.ws, user: { id: claims.u } }, fields);
+    usedTickets.add(claims.jti);
+    return out;
+  });
 
   /** The AI review of the short's final video: what is weak and how to fix it. Newest first via GET. */
   app.post(

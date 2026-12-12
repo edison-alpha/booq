@@ -52,7 +52,11 @@ export function MemberHeader({ m }: { m: Member }) {
             <Button
               size="sm"
               icon="send"
-              onClick={() => void navigator.clipboard.writeText(`${window.location.origin}/signin`).then(() => toast.success("Sign-in link copied. Send it to them."))}
+              onClick={() =>
+                void navigator.clipboard
+                  .writeText(`${window.location.origin}/signin`)
+                  .then(() => toast.success("Sign-in link copied. Send it to them."))
+              }
             >
               Copy sign-in link
             </Button>

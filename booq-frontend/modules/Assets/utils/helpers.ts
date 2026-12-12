@@ -18,8 +18,8 @@ export const sizeMb = (a: Asset) => {
   return m ? Number(m[1]) * (m[2] === "GB" ? 1024 : m[2] === "KB" ? 1 / 1024 : 1) : 0;
 };
 
-/** Assets carry no preview image yet, so the icon is shown instead of a made-up cover. */
-export const coverOf = (_a: Asset): string | null => null;
+/** The stored picture itself. Other kinds show their icon, never a made-up cover. */
+export const coverOf = (a: Asset): string | null => (a.kind === "Image" && a.url ? a.url : null);
 
 const SORTERS: Record<(typeof SORTS)[number], (a: Asset, b: Asset) => number> = {
   Newest: (a, b) => idNum(b) - idNum(a),
@@ -33,7 +33,8 @@ export const sortAssets = (list: Asset[], sort: (typeof SORTS)[number]) =>
 
 /** Storage used, split into the groups shown in the storage bar. */
 export const storageParts = (assets: Asset[]): [label: string, color: string, mb: number][] => {
-  const sum = (kinds: string[]) => assets.filter((a) => kinds.includes(a.kind)).reduce((n, a) => n + sizeMb(a), 0);
+  const sum = (kinds: string[]) =>
+    assets.filter((a) => kinds.includes(a.kind)).reduce((n, a) => n + sizeMb(a), 0);
   return [
     ["Videos", C.blue, sum(["Video"])],
     ["3D sets", C.violet, sum(["3D set"])],

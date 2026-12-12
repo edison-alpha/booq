@@ -14,7 +14,9 @@ import { compact } from "@/modules/Pipeline/utils/helpers";
 export function CardBody({ s, job }: { s: Short; job?: Job }) {
   const open = useUi((u) => u.openModal);
   const router = useRouter();
-  const note = s.notes && <span className="line-clamp-2 break-words text-xs text-t3">{s.notes}</span>;
+  const note = s.notes && (
+    <span className="line-clamp-2 break-words text-xs text-t3">{s.notes}</span>
+  );
   switch (s.stage) {
     case "Ideas":
       return <>{note}</>;

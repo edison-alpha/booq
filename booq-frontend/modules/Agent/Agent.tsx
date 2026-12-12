@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { useAgent, useAgentModels, useAgentMutations, useMe, useShorts } from "@/lib/api/hooks";
+import { useAgent, useAgentModels, useAgentMutations, useMe } from "@/lib/api/hooks";
 import { useUi } from "@/lib/stores/ui-store";
 import { IconButton } from "@/components/button/button";
 import { Icon, OutlineIcon } from "@/components/icon/icon";
@@ -23,7 +23,6 @@ import { MAX_IMAGES, toAttachment, type Attachment } from "@/modules/Agent/utils
 export function AgentView() {
   const q = useAgent();
   const me = useMe();
-  const shorts = useShorts();
   const { send, addIdeas, clear } = useAgentMutations();
   const { workspace, setMobileNav } = useUi();
   const router = useRouter();
@@ -290,7 +289,7 @@ export function AgentView() {
                   size={14}
                   className="text-t3"
                 />
-                Pipeline · {shorts.data?.data.length ?? 0} shorts
+                Projects and tasks
               </span>
             </div>
             <form

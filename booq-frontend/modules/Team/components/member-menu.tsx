@@ -28,7 +28,10 @@ export function MemberMenu({ m }: { m: Member }) {
           icon: "send",
           label: "Copy sign-in link",
           hidden: m.twoFactor !== "pending",
-          onSelect: () => void navigator.clipboard.writeText(`${window.location.origin}/signin`).then(() => toast.success("Sign-in link copied. Send it to them.")),
+          onSelect: () =>
+            void navigator.clipboard
+              .writeText(`${window.location.origin}/signin`)
+              .then(() => toast.success("Sign-in link copied. Send it to them.")),
         },
         {
           icon: "trash",

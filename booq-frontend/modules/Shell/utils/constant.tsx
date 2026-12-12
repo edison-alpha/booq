@@ -4,6 +4,8 @@ import { type ModalKey } from "@/lib/stores/ui-store";
 import type { NavItem } from "@/modules/Shell/@types/type";
 
 export const PAGE_NAMES: Record<string, string> = {
+  projects: "projects",
+  tasks: "your tasks",
   analytics: "analytics",
   pipeline: "the pipeline",
   shorts: "this short",
@@ -44,7 +46,21 @@ export const PAGES: [string, string, IconName][] = [
   ["Settings", "/settings", "settings"],
 ];
 
-export const NAV: { group: string; items: NavItem[] }[] = [
+/** Video generation and publishing screens. Hidden unless NEXT_PUBLIC_GENERATE=1; the pages and API stay in place. */
+export const GENERATE = process.env.NEXT_PUBLIC_GENERATE === "1";
+
+const WORK: { group: string; items: NavItem[] }[] = [
+  {
+    group: "Work",
+    items: [
+      { href: "/projects", label: "Projects", icon: "folder" },
+      { href: "/tasks", label: "My tasks", icon: "check" },
+      { href: "/assets", label: "Files", icon: "attach" },
+    ],
+  },
+];
+
+const VIDEO: { group: string; items: NavItem[] }[] = [
   {
     group: "Create",
     items: [
@@ -62,6 +78,9 @@ export const NAV: { group: string; items: NavItem[] }[] = [
       { href: "/accounts", label: "Accounts", icon: "link" },
     ],
   },
+];
+
+const SETUP: { group: string; items: NavItem[] }[] = [
   {
     group: "Workspace",
     items: [
@@ -78,8 +97,14 @@ export const NAV: { group: string; items: NavItem[] }[] = [
   },
 ];
 
+export const NAV = [...WORK, ...(GENERATE ? VIDEO : []), ...SETUP];
+
 export const TITLES: Record<string, string> = {
   "": "Home",
+  projects: "Projects",
+  doc: "Doc",
+  tasks: "My tasks",
+  docs: "Docs",
   analytics: "Analytics",
   pipeline: "Content Pipeline",
   shorts: "Content Pipeline",
@@ -99,6 +124,7 @@ export const TITLES: Record<string, string> = {
 };
 
 export const PARENT: Record<string, [string, string]> = {
+  projects: ["/projects", "Projects"],
   shorts: ["/pipeline", "Content Pipeline"],
   jobs: ["/jobs", "Jobs"],
   accounts: ["/accounts", "Accounts"],
@@ -132,7 +158,9 @@ export const nav =
 
 export const navCol = "lg:size-10 lg:min-h-10 lg:justify-center lg:rounded-[14px] lg:p-0";
 
-export const HOME_LINKS = [
-  { href: "/", icon: "bot", label: "Home" },
-  { href: "/analytics", icon: "chart", label: "Analytics" },
-] as const;
+export const HOME_LINKS = GENERATE
+  ? ([
+      { href: "/", icon: "bot", label: "Home" },
+      { href: "/analytics", icon: "chart", label: "Analytics" },
+    ] as const)
+  : ([{ href: "/", icon: "bot", label: "Home" }] as const);

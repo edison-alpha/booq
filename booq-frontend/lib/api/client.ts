@@ -38,7 +38,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       ...init,
       credentials: "include",
       headers: {
-        "content-type": "application/json",
+        ...(init.body instanceof FormData ? {} : { "content-type": "application/json" }),
         ...(getToken() ? { authorization: `Bearer ${getToken()}` } : {}),
         ...(useUi.getState().workspaceId ? { "x-workspace": useUi.getState().workspaceId! } : {}),
         ...init.headers,

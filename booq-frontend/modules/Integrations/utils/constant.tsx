@@ -17,7 +17,12 @@ export const LOGO: Record<string, string> = {
   fal: "MCP",
 };
 
-export const GROUPS = ["Social accounts", "Social publishing", "AI models", "Storage and workflow"] as const;
+export const GROUPS = [
+  "Social accounts",
+  "Social publishing",
+  "AI models",
+  "Storage and workflow",
+] as const;
 
 export const TABS = ["All", "Connected", "Not connected"] as const;
 

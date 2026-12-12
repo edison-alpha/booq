@@ -24,8 +24,12 @@ if (!http) {
       const url = new URL(req.url);
       if (url.pathname === "/health") return Response.json({ ok: true });
       if (url.pathname !== "/mcp") return new Response("Not found", { status: 404 });
+      // Stateless server: there is no session to stream or close, so answer at once instead of holding the request open.
+      if (req.method !== "POST") return new Response("Use POST.", { status: 405, headers: { allow: "POST" } });
       const m = req.headers.get("authorization")?.match(/^Bearer (booq_\S+)$/);
-      const key = m?.[1] ?? process.env.BOOQ_API_KEY;
+      // Clients that cannot send a header (the Claude connector dialog) put the key in the address: /mcp?key=booq_…
+      const q = url.searchParams.get("key");
+      const key = m?.[1] ?? (q?.startsWith("booq_") ? q : undefined) ?? process.env.BOOQ_API_KEY;
       if (!key) return Response.json({ error: "Send Authorization: Bearer booq_… (a booq API key)." }, { status: 401 });
       // Stateless: each request gets its own server and transport, so one key never sees another's session.
       const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });

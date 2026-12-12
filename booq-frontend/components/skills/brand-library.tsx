@@ -10,8 +10,16 @@ import { Icon } from "@/components/icon/icon";
 import { Skeleton } from "@/components/loading/skeleton";
 
 const KINDS: { kind: DocKind; title: string; hint: string }[] = [
-  { kind: "prd", title: "PRD", hint: "What the product is, who it is for, what each video must achieve." },
-  { kind: "brand_assets", title: "Brand assets", hint: "Logo rules, characters, mascots, fonts, approved pictures." },
+  {
+    kind: "prd",
+    title: "PRD",
+    hint: "What the product is, who it is for, what each video must achieve.",
+  },
+  {
+    kind: "brand_assets",
+    title: "Brand assets",
+    hint: "Logo rules, characters, mascots, fonts, approved pictures.",
+  },
   { kind: "brand_kit", title: "Brand kit", hint: "Colours, tone, do and don't, example posts." },
 ];
 

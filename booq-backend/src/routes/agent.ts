@@ -14,7 +14,9 @@ import { agentModels, isClaudeModel } from "../lib/ai/models.ts";
 import { iso, newId, parse } from "../lib/http.ts";
 import { saveFile, sizeLabel } from "../lib/storage.ts";
 import { createIdea } from "./shorts.ts";
+import { generateOn } from "../lib/features.ts";
 import { guarded, json, q, workspaceOf } from "./kit.ts";
+import { PM_TOOLS, projectSnapshot, runPmTool } from "./projects.ts";
 
 type Row = { id: string; data: AgentMessage; at: Date };
 
@@ -66,6 +68,9 @@ const TOOLS: ToolDef[] = [
   },
 ];
 
+/** Project tools always; the video tools only while generation is on. Approval-gated actions are always there. */
+const toolList = (): ToolDef[] => (generateOn() ? [...TOOLS, ...(PM_TOOLS as unknown as ToolDef[])] : [...(PM_TOOLS as unknown as ToolDef[]), TOOLS.find((t) => t.name === "propose_task")!]);
+
 /** Runs one tool and returns what the model should read back, plus a line for the UI. */
 type Out = { ideas: AgentIdea[]; links: AgentMessage["links"]; attach: string[] };
 
@@ -86,7 +91,12 @@ async function shortDetail(workspaceId: string, id: string): Promise<string> {
   });
 }
 
-async function runTool(workspaceId: string, name: string, input: Record<string, any>, out: Out) {
+async function runTool(workspaceId: string, name: string, input: Record<string, any>, out: Out, who: { id: string; name: string }) {
+  const pm = await runPmTool(workspaceId, who, name, input);
+  if (pm) {
+    if (name !== "list_projects") out.links.push({ label: "Open projects", href: "/projects" });
+    return pm;
+  }
   if (name === "list_shorts") {
     const rows = await q("select display_id, title, series, stage from shorts where workspace_id = $1 and deleted_at is null and ($2::text is null or stage = $2) order by updated_at desc limit 40", [workspaceId, input.stage ?? null]);
     return { text: json(rows), detail: `${rows.length} shorts` };
@@ -146,12 +156,14 @@ async function hermesChat(workspaceId: string, system: string, history: Msg[]): 
 
 /** Hermes cannot call booq tools, so it reads a compact snapshot of the real data instead. */
 async function snapshot(ws: string): Promise<string> {
+  if (!generateOn()) return projectSnapshot(ws);
   const stages = await q<{ stage: string; n: number }>("select stage, count(*)::int as n from shorts where workspace_id = $1 group by stage", [ws]);
   const jobs = await q<{ status: string; n: number }>("select status, count(*)::int as n from jobs where workspace_id = $1 group by status", [ws]);
   const failed = await q<{ display_id: string; type: string; error: string | null }>("select display_id, type, error_detail as error from jobs where workspace_id = $1 and status = 'failed' order by created_at desc limit 5", [ws]);
   const posts = await q<{ platform: string; title: string; scheduled_at: string }>("select platform, title, scheduled_at from posts where workspace_id = $1 and status = 'scheduled' order by scheduled_at limit 8", [ws]);
   const recent = await q<{ display_id: string; title: string; stage: string; series: string | null }>("select display_id, title, stage, series from shorts where workspace_id = $1 and deleted_at is null order by updated_at desc limit 25", [ws]);
   return [
+    await projectSnapshot(ws),
     recent.length ? `Shorts (newest first): ${recent.map((s) => `${s.display_id} "${s.title}" [${s.stage}${s.series ? `, ${s.series}` : ""}]`).join("; ")}` : "No shorts yet.",
     `Shorts by stage: ${stages.map((s) => `${s.stage} ${s.n}`).join(", ") || "none"}`,
     `Jobs by status: ${jobs.map((s) => `${s.status} ${s.n}`).join(", ") || "none"}`,
@@ -188,14 +200,14 @@ export function agentRoutes(app: AnyElysia) {
         }
         await store(a.workspaceId, a.user.id, "user", { role: "user", text: v.text, attachments, tools: [], ideas: [], links: [] });
         const system = [
-          `You are the planning assistant inside booq, an internal short-video CRM (TikTok, Reels, YouTube Shorts). Workspace: ${ws.name}.`,
+          generateOn() ? `You are the planning assistant inside booq, an internal short-video CRM (TikTok, Reels, YouTube Shorts). Workspace: ${ws.name}.` : `You are the assistant inside booq, a project management tool for a video team. Workspace: ${ws.name}.`,
           ws.brand_voice ? `Brand voice: ${ws.brand_voice}` : "",
-          "Your job: help the team turn rough thoughts into a concrete short-video concept, and check the pipeline, jobs, calendar and analytics of this workspace.",
+          generateOn() ? "Your job: help the team turn rough thoughts into a concrete short-video concept, and check the pipeline, jobs, calendar and analytics of this workspace." : "Your job: help the team run their projects. You can read projects, tasks, comments and attachments, create and update tasks, comment, and have booq review an attached video. Tasks you create or change are saved immediately, so only do it when the user asked or agreed, and tell them exactly what you did (task id, status, assignee, due date). To review a video, find it with get_task and use review_attachment, then turn the issues into concrete next steps or tasks.",
           "Rules you always follow:",
           "1. Ground every claim in the workspace data (tools or snapshot) or in what the user said in this chat. If the data does not show it, say you do not know. Never invent numbers, titles, dates, trends, results or what a picture contains.",
           "2. Stay on task. If the request has nothing to do with short-video work in this workspace, say so in one sentence and offer what you can do.",
           "3. Understand before you propose. If the request is vague, ask one or two specific questions first. Before you finalise, restate the concept in a few lines (hook, angle, audience, length) and let the user confirm or change it.",
-          "4. Only after the user has agreed on a concept, offer it as an idea so they can add it to the pipeline. Put the whole agreed concept in the notes: hook, angle, audience, key beats, and what the reference pictures really show. Mark the attached pictures as references when the user sent pictures for it.",
+          generateOn() ? "4. Only after the user has agreed on a concept, offer it as an idea so they can add it to the pipeline. Put the whole agreed concept in the notes: hook, angle, audience, key beats, and what the reference pictures really show. Mark the attached pictures as references when the user sent pictures for it." : "",
           "5. Anything that posts, replies or spends money goes through propose_task so the user approves it first. You never do those yourself.",
           "6. Answer briefly and concretely in the user's language. No filler, no repeating the question.",
         ].filter(Boolean).join("\n");
@@ -211,42 +223,89 @@ export function agentRoutes(app: AnyElysia) {
           const msgs: Msg[] = [...history];
           text = "";
           for (let turn = 0; turn < 6; turn++) {
-            const r = await claude({ workspaceId: a.workspaceId, purpose: "agent" }, { system, messages: msgs, tools: TOOLS, maxTokens: 1500, model: v.model });
+            const r = await claude({ workspaceId: a.workspaceId, purpose: "agent" }, { system, messages: msgs, tools: toolList(), maxTokens: 1500, model: v.model });
             text = r.text;
             const calls = r.blocks.filter((b): b is Extract<Block, { type: "tool_use" }> => b.type === "tool_use");
             if (!calls.length) break;
             msgs.push({ role: "assistant", content: r.blocks });
             const results: Block[] = [];
             for (const c of calls) {
-              const res = await runTool(a.workspaceId, c.name, c.input, out);
+              const res = await runTool(a.workspaceId, c.name, c.input, out, a.user);
               tools.push({ name: c.name, detail: res.detail });
               results.push({ type: "tool_result", tool_use_id: c.id, content: res.text });
             }
             msgs.push({ role: "user", content: results });
           }
         } else {
-          const withData = `${system}\n\nYou cannot call tools in this mode. To offer an agreed concept as an idea, end your reply with one block exactly like <booq_idea>{"title":"...","series":"","notes":"...","use_attached_images":true}</booq_idea> (valid JSON, one block per idea, only after the user agreed). Do not mention this block to the user.\n\nCurrent data in this workspace (read-only snapshot):\n${await snapshot(a.workspaceId)}`;
+          const protocol = generateOn()
+            ? "To offer an agreed concept as an idea, end your reply with one block exactly like <booq_idea>{\"title\":\"...\",\"series\":\"\",\"notes\":\"...\",\"use_attached_images\":true}</booq_idea> (valid JSON, one block per idea, only after the user agreed). Do not mention this block to the user."
+            : [
+                "You cannot call tools directly in this mode, but you can use two kinds of blocks. Never mention the blocks to the user.",
+                "To look something up first, reply with ONLY one or more blocks like <booq_read>{\"tool\":\"get_task\",\"input\":{\"id\":\"T-12\"}}</booq_read>. Allowed tools: list_projects, list_tasks (input: project, status, assignee, q), get_task (input: id). get_task returns comments, attachments and the latest AI video review. You will get the results and then answer.",
+                "To change data, end your final answer with blocks like <booq_action>{\"tool\":\"create_task\",\"input\":{\"project\":\"P-1\",\"title\":\"...\",\"description\":\"...\",\"priority\":\"high\",\"assignee\":\"me\",\"due_date\":\"2026-12-20\"}}</booq_action>. Allowed: create_task, update_task (id plus fields), comment_task (id, body), review_attachment (id, file: the attachment file name). Only do it when the user asked for it or agreed, one block per change, valid JSON. After it runs the user sees the result, so say in your answer what you did.",
+                "When analysing a task or video, read it with get_task first, then give concrete findings and next steps, and offer to create tasks from them.",
+              ].join("\n");
+          const base = `${system}\n\n${protocol}\n\nCurrent data in this workspace (read-only snapshot):\n${await snapshot(a.workspaceId)}`;
           const cli = v.model?.match(/^cli:([\w-]+)\|(.*)$/);
-          if (cli) {
-            await assertBudget(a.workspaceId);
-            const files: string[] = [];
-            try {
-              for (const i of images) {
-                const f = join(tmpdir(), `booq-chat-${newId()}.${i.mime.split("/")[1]}`);
-                await writeFile(f, Buffer.from(i.data, "base64"));
-                files.push(f);
+          const ask = async (extra: string): Promise<string> => {
+            const withData = base + extra;
+            if (cli) {
+              await assertBudget(a.workspaceId);
+              const files: string[] = [];
+              try {
+                for (const i of images) {
+                  const f = join(tmpdir(), `booq-chat-${newId()}.${i.mime.split("/")[1]}`);
+                  await writeFile(f, Buffer.from(i.data, "base64"));
+                  files.push(f);
+                }
+                const asText = (m: Msg) => (typeof m.content === "string" ? m.content : m.content.map((b) => (b.type === "text" ? b.text : "")).join(" "));
+                const note = files.length ? `\n\nThe user attached ${files.length === 1 ? "an image" : "images"} saved at: ${files.join(", ")}. Look at ${files.length === 1 ? "it" : "them"} with the vision tool before you answer.` : "";
+                const r = await oneShotFull(cli[1]!, cli[2]!, [withData, ...history.map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${asText(m)}`)].join("\n\n") + note, { tools: files.length ? "tts,vision" : "tts", skills: await workspaceSkills(a.workspaceId) });
+                await recordCall(a.workspaceId, "agent", { provider: "hermes", model: `${cli[1]}${cli[2] ? `/${cli[2]}` : ""}`, tokensIn: r.tokensIn, tokensOut: r.tokensOut, costUsd: r.costUsd });
+                return r.text;
+              } finally {
+                await Promise.all(files.map((f) => rm(f, { force: true })));
               }
-              const asText = (m: Msg) => (typeof m.content === "string" ? m.content : m.content.map((b) => (b.type === "text" ? b.text : "")).join(" "));
-              const note = files.length ? `\n\nThe user attached ${files.length === 1 ? "an image" : "images"} saved at: ${files.join(", ")}. Look at ${files.length === 1 ? "it" : "them"} with the vision tool before you answer.` : "";
-              const r = await oneShotFull(cli[1]!, cli[2]!, [withData, ...history.map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${asText(m)}`)].join("\n\n") + note, { tools: files.length ? "tts,vision" : "tts", skills: await workspaceSkills(a.workspaceId) });
-              text = r.text;
-              await recordCall(a.workspaceId, "agent", { provider: "hermes", model: `${cli[1]}${cli[2] ? `/${cli[2]}` : ""}`, tokensIn: r.tokensIn, tokensOut: r.tokensOut, costUsd: r.costUsd });
-            } finally {
-              await Promise.all(files.map((f) => rm(f, { force: true })));
             }
-          } else {
             if (images.length) throw invalid("Pick a Claude model or a signed-in Hermes provider to send images.");
-            text = await hermesChat(a.workspaceId, withData, history);
+            return hermesChat(a.workspaceId, withData, history);
+          };
+          const blocks = (raw: string, tag: string) =>
+            [...raw.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g"))].flatMap((m) => {
+              try {
+                const j = z.object({ tool: z.string(), input: z.record(z.string(), z.any()).default({}) }).parse(JSON.parse(m[1]!));
+                return [j];
+              } catch {
+                return [];
+              }
+            });
+          text = await ask("");
+          if (!generateOn()) {
+            const READ = ["list_projects", "list_tasks", "get_task"];
+            let extra = "";
+            for (let round = 0; round < 3; round++) {
+              const reads = blocks(text, "booq_read").filter((r) => READ.includes(r.tool)).slice(0, 4);
+              if (!reads.length) break;
+              for (const r of reads) {
+                const res = await runPmTool(a.workspaceId, a.user, r.tool, r.input);
+                tools.push({ name: r.tool, detail: res?.detail ?? "unknown" });
+                extra += `\n\nResult of ${r.tool} ${JSON.stringify(r.input)}:\n${res?.text ?? "Unknown tool."}`;
+              }
+              text = await ask(`\n\nYour lookups so far:${extra}\n\nNow answer the user. You may ask for more lookups only if you really need them.`);
+            }
+            const WRITE = ["create_task", "update_task", "comment_task", "review_attachment"];
+            const done: string[] = [];
+            for (const w of blocks(text, "booq_action").filter((x) => WRITE.includes(x.tool)).slice(0, 6)) {
+              try {
+                const res = await runPmTool(a.workspaceId, a.user, w.tool, w.input);
+                tools.push({ name: w.tool, detail: res?.detail ?? "unknown" });
+                if (res) done.push(res.detail);
+              } catch (e) {
+                done.push(`${w.tool} failed: ${e instanceof Error ? e.message : "error"}`);
+              }
+            }
+            text = text.replace(/<booq_(?:action|read)>[\s\S]*?<\/booq_(?:action|read)>/g, "").trim();
+            if (done.length) text = `${text}\n\nDone in booq: ${done.join("; ")}.`.trim();
           }
         }
         text = text.replace(/<booq_idea>([\s\S]*?)<\/booq_idea>/g, (_m, raw: string) => {

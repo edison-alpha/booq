@@ -129,7 +129,9 @@ export function ShortDetailView({ id }: { id: string }) {
               />
               <Button
                 icon="download"
-                onClick={() => downloadAssets([video.data!.assetId!]).catch((e: Error) => toast.error(e.message))}
+                onClick={() =>
+                  downloadAssets([video.data!.assetId!]).catch((e: Error) => toast.error(e.message))
+                }
               >
                 Download video
               </Button>

@@ -10,6 +10,8 @@ import { jobsRoutes } from "./routes/jobs.ts";
 import { agentRoutes } from "./routes/agent.ts";
 import { contentRoutes } from "./routes/content.ts";
 import { postsRoutes } from "./routes/posts.ts";
+import { projectRoutes } from "./routes/projects.ts";
+import { spaceRoutes } from "./routes/spaces.ts";
 import { workspaceRoutes } from "./routes/workspace.ts";
 import { studioRoutes } from "./routes/studio.ts";
 import { shortsRoutes } from "./routes/shorts.ts";
@@ -44,6 +46,8 @@ export function buildApp() {
   studioRoutes(app);
   postsRoutes(app);
   workspaceRoutes(app);
+  projectRoutes(app);
+  spaceRoutes(app);
   contentRoutes(app);
   agentRoutes(app);
   hermesRoutes(app);

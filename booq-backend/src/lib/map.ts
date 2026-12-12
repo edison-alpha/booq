@@ -15,6 +15,7 @@ import type {
 } from "@booq/api-types";
 import type { Row } from "./db/client.ts";
 import { iso, isoOrNull } from "./http.ts";
+import { publicFileUrl } from "./publish.ts";
 
 type R = Row & Record<string, any>;
 
@@ -144,7 +145,7 @@ export const channel = (r: R): Channel => ({
   analyzedAt: isoOrNull(r.analyzed_at),
 });
 
-export const ASSET_COLS = `a.id, a.name, a.kind, a.size_label, a.meta, a.duration, a.folder, a.created_at, a.storage_key,
+export const ASSET_COLS = `a.id, a.name, a.kind, a.size_label, a.meta, a.duration, a.folder, a.created_at, a.storage_key, a.mime,
   coalesce((select array_agg(distinct s.title) from asset_usages u join shorts s on s.id = u.short_id where u.asset_id = a.id), '{}') as used_in`;
 
 export const asset = (r: R): Asset => ({
@@ -157,6 +158,8 @@ export const asset = (r: R): Asset => ({
   folder: r.folder,
   createdAt: iso(r.created_at),
   usedIn: r.used_in ?? [],
+  mime: r.mime ?? null,
+  url: r.storage_key ? publicFileUrl(r.storage_key, 3600) : null,
 });
 
 export const member = (r: R, workspaceNames: string[]): Member => ({

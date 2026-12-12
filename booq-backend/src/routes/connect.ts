@@ -93,11 +93,11 @@ export function connectRoutes(app: AnyElysia) {
   /** A short-lived link to download one stored file. */
   app.get(
     "/assets/:id/link",
-    guarded(async ({ params }, a) => {
+    guarded(async ({ params, query }, a) => {
       const [r] = await q<{ name: string; storage_key: string | null }>("select name, storage_key from assets where id = $1 and workspace_id = $2", [params.id, a.workspaceId]);
       if (!r) throw notFound("Asset");
       if (!r.storage_key) throw invalid("This asset has no stored file to download.");
-      return { name: r.name, url: publicFileUrl(r.storage_key, 300) };
+      return { name: r.name, url: publicFileUrl(r.storage_key, query?.play === "1" ? 3600 : 300) };
     }),
   );
 

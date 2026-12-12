@@ -378,6 +378,9 @@ export interface Asset {
   folder: string;
   createdAt: string;
   usedIn: string[];
+  mime?: string | null;
+  /** A signed address that streams the stored file for about an hour. Null when no file is stored. */
+  url?: string | null;
 }
 
 export interface Integration {
@@ -427,6 +430,139 @@ export interface HermesStatus {
   /** The custom endpoint the agent talks to, when it uses one. The key is never returned. */
   baseUrl: string | null;
   providers: HermesProvider[];
+}
+
+/** Statuses are set per project. A task stores the key of one of them. */
+export type TaskStatus = string;
+/** ClickUp-style groups. "done" and "complete" both count as finished work. */
+export const STATUS_GROUPS = ["backlog", "active", "done", "complete"] as const;
+export type StatusGroup = (typeof STATUS_GROUPS)[number];
+export interface TaskStatusDef {
+  id: string;
+  key: string;
+  name: string;
+  color: string;
+  group: StatusGroup;
+  position: number;
+}
+/** A top-level area of the workspace that holds folders, lists (projects) and docs. */
+export interface Space {
+  id: string;
+  name: string;
+  color: string;
+  /** An icon name from the app's set. Empty means the first letter of the name. */
+  icon: string;
+  position: number;
+}
+export interface Folder {
+  id: string;
+  spaceId: string;
+  name: string;
+  position: number;
+}
+export interface ProjectDoc {
+  id: string;
+  /** Set when the doc lives inside a list. Docs can also sit in a space or a folder. */
+  projectId: string | null;
+  spaceId: string | null;
+  folderId: string | null;
+  title: string;
+  body: string;
+  author: string;
+  createdAt: string;
+  updatedAt: string;
+}
+export const TASK_PRIORITIES = ["low", "medium", "high", "urgent"] as const;
+export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+
+export interface Project {
+  id: string;
+  displayId: string;
+  name: string;
+  description: string;
+  color: string;
+  status: "active" | "archived";
+  tasks: number;
+  done: number;
+  statuses: TaskStatusDef[];
+  spaceId: string | null;
+  folderId: string | null;
+  /** An icon name from the app's set. Empty means a coloured dot. */
+  icon: string;
+  createdAt: string;
+}
+
+/** A file attached to one of a project's tasks. */
+export interface ProjectFile {
+  assetId: string;
+  name: string;
+  kind: string;
+  sizeLabel: string;
+  mime: string | null;
+  url: string | null;
+  taskId: string;
+  taskTitle: string;
+  taskDisplayId: string;
+  addedAt: string;
+}
+
+export interface TaskAssignee {
+  id: string;
+  name: string;
+}
+
+export interface Task {
+  id: string;
+  displayId: string;
+  projectId: string;
+  projectName: string;
+  title: string;
+  description: string;
+  status: TaskStatus;
+  statusName: string;
+  statusColor: string;
+  statusGroup: StatusGroup;
+  priority: TaskPriority;
+  /** The first assignee, kept for older clients. */
+  assigneeId: string | null;
+  assigneeName: string | null;
+  assignees: TaskAssignee[];
+  dueDate: string | null;
+  labels: string[];
+  position: number;
+  attachments: number;
+  comments: number;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+}
+
+export interface TaskComment {
+  id: string;
+  author: string;
+  body: string;
+  at: string;
+}
+
+export interface TaskAttachment {
+  assetId: string;
+  name: string;
+  kind: string;
+  sizeLabel: string;
+  mime: string | null;
+  duration: string | null;
+  addedAt: string;
+  /** The file itself is stored in booq, so it can be opened and, for video, reviewed. */
+  stored: boolean;
+  /** A signed address that streams the file for about an hour. */
+  url: string | null;
+  /** The latest AI review of this video, when there is one. */
+  review: VideoReview | null;
+}
+
+export interface TaskDetail extends Task {
+  commentList: TaskComment[];
+  attachmentList: TaskAttachment[];
 }
 
 export const REVIEW_AREAS = [
@@ -561,7 +697,7 @@ export interface Notification {
   detail: string;
   at: string;
   unread: boolean;
-  kind: "Mentions" | "Jobs" | "Accounts";
+  kind: "Mentions" | "Jobs" | "Accounts" | "Tasks";
   href: string;
 }
 

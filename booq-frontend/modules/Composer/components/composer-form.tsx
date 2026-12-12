@@ -164,7 +164,10 @@ export function ComposerForm({
   const checks: [string, boolean][] = [
     [hasVideo ? "Final video attached" : "Attach the final video", hasVideo],
     ...(hasYt
-      ? ([[ytMissing ? "YouTube title missing" : "YouTube title set", !ytMissing]] as [string, boolean][])
+      ? ([[ytMissing ? "YouTube title missing" : "YouTube title set", !ytMissing]] as [
+          string,
+          boolean,
+        ][])
       : []),
     ["Caption under each platform's limit", overLimit.length === 0],
     ...expired.map((a): [string, boolean] => [`${a.platform} needs a new sign-in`, false]),
@@ -233,7 +236,8 @@ export function ComposerForm({
           >
             {accounts.map((a) => {
               const on = chosen.includes(a.id);
-              const warn = on && ((a.platform === "YouTube" && ytMissing) || a.status === "Expired");
+              const warn =
+                on && ((a.platform === "YouTube" && ytMissing) || a.status === "Expired");
               return (
                 <button
                   key={a.id}

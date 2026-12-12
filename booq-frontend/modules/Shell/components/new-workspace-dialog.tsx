@@ -147,7 +147,9 @@ export function NewWorkspaceDialog({ open, onClose }: { open: boolean; onClose: 
               </Field>
             </div>
             <div className="flex items-center gap-3 text-[13px]">
-              <span className="flex-1 text-t2">Copy brand kit and series from the current workspace</span>
+              <span className="flex-1 text-t2">
+                Copy brand kit and series from the current workspace
+              </span>
               <Toggle
                 label="Copy brand kit"
                 checked={copy}

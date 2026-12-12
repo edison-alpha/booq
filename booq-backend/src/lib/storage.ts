@@ -11,6 +11,22 @@ const MIME: Record<string, string> = {
   png: "image/png",
   jpg: "image/jpeg",
   webp: "image/webp",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  svg: "image/svg+xml",
+  mov: "video/quicktime",
+  webm: "video/webm",
+  m4a: "audio/mp4",
+  ogg: "audio/ogg",
+  pdf: "application/pdf",
+  txt: "text/plain; charset=utf-8",
+  md: "text/plain; charset=utf-8",
+  csv: "text/plain; charset=utf-8",
+  html: "text/plain; charset=utf-8",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  zip: "application/zip",
 };
 
 const root = () => resolve(process.cwd(), env().storageDir);
@@ -31,7 +47,18 @@ export function fileResponse(key: string, request: Request): Response {
   const file = Bun.file(join(root(), key));
   const ext = key.split(".").pop() ?? "";
   const type = MIME[ext] ?? "application/octet-stream";
-  return new Response(file, { headers: { "content-type": type, "cache-control": "private, max-age=3600", "accept-ranges": "bytes" } });
+  // The sandbox keeps a script inside an uploaded SVG from running on this origin.
+  const headers = { "content-type": type, "cache-control": "private, max-age=3600", "accept-ranges": "bytes", "x-content-type-options": "nosniff", ...(ext === "svg" ? { "content-security-policy": "sandbox" } : {}) };
+  // Players seek by asking for a byte range.
+  const m = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("range") ?? "");
+  if (m && (m[1] || m[2])) {
+    const size = file.size;
+    const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+    const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+    if (start >= size || start > end) return new Response(null, { status: 416, headers: { "content-range": `bytes */${size}` } });
+    return new Response(file.slice(start, end + 1), { status: 206, headers: { ...headers, "content-range": `bytes ${start}-${end}/${size}`, "content-length": String(end - start + 1) } });
+  }
+  return new Response(file, { headers });
 }
 
 export const mimeOf = (ext: string) => MIME[ext] ?? "application/octet-stream";

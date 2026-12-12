@@ -126,7 +126,10 @@ function Provider({
               className="flex items-center gap-2 text-[13px]"
             >
               <span className="flex-1 truncate">{a.label}</span>
-              <span className={a.problem ? "text-xs text-red" : "text-xs text-t3"} title={a.problem}>
+              <span
+                className={a.problem ? "text-xs text-red" : "text-xs text-t3"}
+                title={a.problem}
+              >
                 {a.problem ? "Rejected" : a.type === "oauth" ? "Signed in" : "API key"}
               </span>
               <button

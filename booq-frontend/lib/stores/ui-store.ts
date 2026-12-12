@@ -5,14 +5,7 @@ import { persist } from "zustand/middleware";
 
 type Theme = "dark" | "light";
 export type ModalKey =
-  | "newshort"
-  | "newjob"
-  | "palette"
-  | "ask"
-  | "upload"
-  | "connect"
-  | "newworkspace"
-  | "invite";
+  "newshort" | "newjob" | "palette" | "ask" | "upload" | "connect" | "newworkspace" | "invite";
 
 interface UiState {
   theme: Theme;
@@ -57,7 +50,12 @@ export const useUi = create<UiState>()(
     }),
     {
       name: "booq.ui",
-      partialize: (s) => ({ theme: s.theme, collapsed: s.collapsed, workspace: s.workspace, aiModel: s.aiModel }),
+      partialize: (s) => ({
+        theme: s.theme,
+        collapsed: s.collapsed,
+        workspace: s.workspace,
+        aiModel: s.aiModel,
+      }),
       skipHydration: true,
     },
   ),

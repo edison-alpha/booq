@@ -130,7 +130,9 @@ export function Overview({ a }: { a: Analytics }) {
             <span>{a.goal.target > 0 ? `${a.goal.daysLeft} days left` : ""}</span>
           </div>
           <span className="text-[13px] text-t2">
-            {a.goal.target > 0 ? "Progress against this month's view goal." : "No monthly goal is set yet."}
+            {a.goal.target > 0
+              ? "Progress against this month's view goal."
+              : "No monthly goal is set yet."}
           </span>
           <Link href="/">
             <Button

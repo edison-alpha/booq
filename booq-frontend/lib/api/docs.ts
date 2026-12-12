@@ -7,7 +7,11 @@ import type { DocKind, WorkspaceDoc } from "./types";
 const KEY = ["workspace-docs"] as const;
 
 export const useDocs = () =>
-  useQuery({ queryKey: KEY, queryFn: () => api<{ data: WorkspaceDoc[] }>("/workspace-docs"), retry: false });
+  useQuery({
+    queryKey: KEY,
+    queryFn: () => api<{ data: WorkspaceDoc[] }>("/workspace-docs"),
+    retry: false,
+  });
 
 export function useDocActions() {
   const qc = useQueryClient();
@@ -15,7 +19,10 @@ export function useDocActions() {
   return {
     add: useMutation({
       mutationFn: (v: { kind: DocKind; name: string; format: "md" | "pdf"; data: string }) =>
-        api<{ data: WorkspaceDoc[] }>("/workspace-docs", { method: "POST", body: JSON.stringify(v) }),
+        api<{ data: WorkspaceDoc[] }>("/workspace-docs", {
+          method: "POST",
+          body: JSON.stringify(v),
+        }),
       onSuccess: done,
     }),
     remove: useMutation({

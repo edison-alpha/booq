@@ -60,7 +60,7 @@ export async function workspaceOf(id: string) {
   );
 }
 
-export async function notify(workspaceId: string, n: { title: string; detail?: string; kind: "Mentions" | "Jobs" | "Accounts"; href?: string }) {
+export async function notify(workspaceId: string, n: { title: string; detail?: string; kind: "Mentions" | "Jobs" | "Accounts" | "Tasks"; href?: string }) {
   await q("insert into notifications (id, workspace_id, title, detail, kind, href) values ($1,$2,$3,$4,$5,$6)", [
     crypto.randomUUID(),
     workspaceId,

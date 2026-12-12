@@ -19,7 +19,7 @@ export type Auth = {
   via: "session" | "api_key";
 };
 
-function secret() {
+export function secret() {
   const s = env().sessionSecret;
   if (s) return new TextEncoder().encode(s);
   if (env().production) throw new Error("SESSION_SECRET must be set in production.");

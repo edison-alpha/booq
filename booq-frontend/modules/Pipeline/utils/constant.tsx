@@ -27,7 +27,10 @@ export const RULES = [
 export const schema = z.object({
   title: z.string().trim().min(1, "A title is required."),
   platforms: z.array(z.enum(PLATFORMS)).min(1, "Pick at least one platform."),
-  lengthSec: z.custom<ShortLength>((v) => (SHORT_LENGTHS as readonly number[]).includes(v as number), "Pick a length."),
+  lengthSec: z.custom<ShortLength>(
+    (v) => (SHORT_LENGTHS as readonly number[]).includes(v as number),
+    "Pick a length.",
+  ),
   generateScript: z.boolean(),
 });
 

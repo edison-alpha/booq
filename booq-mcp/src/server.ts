@@ -30,18 +30,74 @@ const tool =
     }
   };
 
+const STATUS_NOTE = "A status name of that project, for example Backlog, To do, In progress, In review, Done or Complete. Each project can have its own; list_projects shows them.";
+const PRIORITIES = ["low", "medium", "high", "urgent"] as const;
+/** The video generation tools stay in the code but are off until the server runs with BOOQ_GENERATE=1. */
+const GENERATE = process.env.BOOQ_GENERATE === "1";
+const GENERATE_TOOLS = new Set([
+  "booq_overview", "list_shorts", "get_short", "get_script", "get_storyboard", "list_jobs", "get_job", "calendar", "analytics", "create_short", "update_short",
+  "write_script", "generate_script", "rewrite_script_beat", "generate_storyboard", "save_storyboard", "regenerate_panel", "create_job", "request_revision",
+  "retry_job", "cancel_job", "upload_video", "prepare_upload", "review_video", "get_review",
+]);
+const taskRef = z.string().describe("Task id such as T-12, or the internal id.");
+
+async function taskId(ref: string): Promise<string> {
+  if (!/^T-\d+$/i.test(ref)) return ref;
+  const list = await api<{ data: { id: string; displayId: string }[] }>("GET", "/tasks");
+  const hit = list.data.find((t) => t.displayId.toLowerCase() === ref.toLowerCase());
+  if (!hit) throw new BooqError(404, `No task ${ref} in this workspace.`);
+  return hit.id;
+}
+
+async function projectId(ref: string): Promise<string> {
+  const list = await api<{ data: { id: string; displayId: string; name: string }[] }>("GET", "/projects");
+  const hit = list.data.find((p) => p.id === ref || p.displayId.toLowerCase() === ref.toLowerCase() || p.name.toLowerCase() === ref.toLowerCase());
+  if (!hit) throw new BooqError(404, `No project "${ref}". Call list_projects.`);
+  return hit.id;
+}
+
+async function memberId(ref: string): Promise<string> {
+  const list = await api<{ data: { id: string; name: string; email: string }[] }>("GET", "/members");
+  const r = ref.toLowerCase();
+  const hit = list.data.find((m) => m.id === ref || m.email.toLowerCase() === r || m.name.toLowerCase() === r);
+  if (!hit) throw new BooqError(404, `No member "${ref}" in this workspace.`);
+  return hit.id;
+}
+
+/** A file given as a local path, a link or base64, as a Blob with a name. */
+async function fileFrom(a: { path?: string; url?: string; data?: string; filename?: string }): Promise<{ blob: Blob; name: string }> {
+  if ([a.path, a.url, a.data].filter(Boolean).length !== 1) throw new BooqError(0, "Give exactly one of path, url or data.");
+  if (a.data) return { blob: new Blob([Buffer.from(a.data, "base64")]), name: a.filename || "file.bin" };
+  if (a.path) {
+    const f = Bun.file(a.path);
+    if (!(await f.exists())) throw new BooqError(0, `No file at ${a.path} on the machine running the booq MCP server.`);
+    return { blob: f, name: basename(a.path) };
+  }
+  const res = await fetch(a.url!, { signal: AbortSignal.timeout(300_000) }).catch(() => null);
+  if (!res?.ok) throw new BooqError(0, "The link could not be downloaded.");
+  return { blob: await res.blob(), name: a.filename || basename(new URL(a.url!).pathname) || "file.bin" };
+}
+
 export function buildServer() {
   const server = new McpServer(
     { name: "booq", version: "0.1.0" },
     {
       instructions: [
-        "booq is a short-video CRM (TikTok, Reels, YouTube Shorts). These tools read and change the real pipeline of one workspace.",
+        GENERATE ? "booq is a short-video CRM (TikTok, Reels, YouTube Shorts). These tools read and change the real pipeline of one workspace." : "booq is a project management tool for a video team. These tools read and change the real projects, tasks, comments and attachments of one workspace.",
         "Ground every claim in tool results; never invent shorts, numbers or dates.",
-        "If you made a video yourself, upload_video puts it in booq as a ready-to-post short; review_video then tells you what to fix, and you upload the improved version with shortId. Typical flow: create_short, then write_script (you write the beats yourself) or generate_script (booq's own AI writes them), generate_storyboard, then create_job create_video.",
+        GENERATE ? "If you made a video yourself, prepare_upload gives a curl command that sends the file straight to booq; review_video then tells you what to fix, and you upload the improved version with shortId. Typical flow: create_short, then write_script, generate_storyboard, then create_job create_video." : "Typical flow: workspace_overview, list_tasks, then create_task or update_task. Attach a finished video with prepare_task_upload (curl straight to booq) or attach_file, run review_task_video, then turn the issues into comments or new tasks and re-attach the fixed version.",
         "Posting, approving a storyboard and spending decisions stay with the human in the booq app.",
       ].join("\n"),
     },
   );
+
+  const generated: { remove(): void }[] = [];
+  const register = server.registerTool.bind(server) as (name: string, ...rest: unknown[]) => { remove(): void };
+  (server as unknown as { registerTool: unknown }).registerTool = (name: string, ...rest: unknown[]) => {
+    const t = register(name, ...rest);
+    if (GENERATE_TOOLS.has(name)) generated.push(t);
+    return t;
+  };
 
   /* ---------- read ---------- */
 
@@ -263,10 +319,12 @@ export function buildServer() {
     "upload_video",
     {
       description:
-        "Upload a finished video you made yourself (mp4, mov or webm, up to 200 MB) into booq. It becomes a short in 'Ready to post' with the file as its final video, so scheduling, captions and publishing are managed in booq. Give either path (a file on the machine running this server) or url (a direct download link). Posting itself stays with a person in the app.",
+        "Upload a finished video you made yourself (mp4, mov or webm, up to 200 MB) into booq. For a file on a machine you can run shell commands on, prefer prepare_upload (it sends the file straight to booq with curl, no hosting step) unless this server runs on that same machine. It becomes a short in 'Ready to post' with the file as its final video, so scheduling, captions and publishing are managed in booq. Give either path (a file on the machine running this server) or url (a direct download link). Posting itself stays with a person in the app.",
       inputSchema: {
         path: z.string().optional().describe("Absolute path of the video file on this machine."),
         url: z.string().url().optional().describe("Direct link to the video file."),
+        data: z.string().optional().describe("The video itself as base64, only for small files (a few MB); larger files should use prepare_upload."),
+        filename: z.string().optional().describe("File name with extension, used with data."),
         title: z.string().min(1).describe("Title of the short."),
         caption: z.string().optional().describe("Caption or notes to keep with the short."),
         platforms: z.array(z.enum(PLATFORMS)).optional().describe("Platforms it is meant for."),
@@ -274,11 +332,14 @@ export function buildServer() {
         shortId: shortRef.optional().describe("Upload this as the NEW VERSION of an existing short (after a review asked for changes). It replaces the final video."),
       },
     },
-    tool(async ({ path, url, title, caption, platforms, series, shortId }: { path?: string; url?: string; title: string; caption?: string; platforms?: string[]; series?: string; shortId?: string }) => {
-      if (!path === !url) throw new BooqError(0, "Give exactly one of path or url.");
+    tool(async ({ path, url, data, filename, title, caption, platforms, series, shortId }: { path?: string; url?: string; data?: string; filename?: string; title: string; caption?: string; platforms?: string[]; series?: string; shortId?: string }) => {
+      if ([path, url, data].filter(Boolean).length !== 1) throw new BooqError(0, "Give exactly one of path, url or data. For a large file on your machine use prepare_upload.");
       let blob: Blob;
       let name: string;
-      if (path) {
+      if (data) {
+        blob = new Blob([Buffer.from(data, "base64")]);
+        name = filename || "video.mp4";
+      } else if (path) {
         const f = Bun.file(path);
         if (!(await f.exists())) throw new BooqError(0, `No file at ${path} on the machine running the booq MCP server.`);
         blob = f;
@@ -302,6 +363,31 @@ export function buildServer() {
   );
 
   server.registerTool(
+    "prepare_upload",
+    {
+      description:
+        "Get a one-time booq upload address (valid 30 minutes, one file) and a ready curl command. Run the curl command in a shell on the machine that holds the video; the file goes straight to booq and becomes a short in 'Ready to post'. Use this instead of hosting the video somewhere first. The curl response is the created short as JSON (id, displayId). Pass shortId to upload a new version of an existing short.",
+      inputSchema: {
+        title: z.string().min(1),
+        caption: z.string().optional(),
+        platforms: z.array(z.enum(PLATFORMS)).optional(),
+        series: z.string().optional(),
+        shortId: shortRef.optional(),
+      },
+    },
+    tool(async ({ title, caption, platforms, series, shortId }: { title: string; caption?: string; platforms?: string[]; series?: string; shortId?: string }) => {
+      const t = await api<{ url: string; expiresInMinutes: number; curl: string }>("POST", "/uploads/ticket", {
+        title,
+        ...(caption ? { caption } : {}),
+        ...(platforms?.length ? { platforms: platforms.join(",") } : {}),
+        ...(series ? { series } : {}),
+        ...(shortId ? { shortId: await resolveShort(shortId) } : {}),
+      });
+      return { ...t, next: "Replace /path/to/video.mp4 in the curl command with the real file path and run it in a shell. Then call review_video with the returned short id." };
+    }),
+  );
+
+  server.registerTool(
     "review_video",
     {
       description:
@@ -316,6 +402,128 @@ export function buildServer() {
     { description: "The latest review of a short's video, without running a new one. Null when it was never reviewed.", inputSchema: { id: shortRef } },
     tool(async ({ id }: { id: string }) => (await api<{ data: unknown }>("GET", `/shorts/${await resolveShort(id)}/review`)).data),
   );
+
+  /* ---------- projects and tasks ---------- */
+
+  server.registerTool(
+    "workspace_overview",
+    { description: "Who you are, the projects with how many tasks are done, and open tasks per status. Start here.", inputSchema: {} },
+    tool(async () => {
+      const [me, projects, tasks] = await Promise.all([api<{ name: string; email: string }>("GET", "/me"), api<{ data: { displayId: string; name: string; tasks: number; done: number; status: string }[] }>("GET", "/projects"), api<{ data: { status: string }[] }>("GET", "/tasks")]);
+      const byStatus = tasks.data.reduce<Record<string, number>>((m, t) => ((m[t.status] = (m[t.status] ?? 0) + 1), m), {});
+      return { user: me, projects: projects.data.filter((p) => p.status === "active").map((p) => ({ id: p.displayId, name: p.name, tasks: p.tasks, done: p.done })), tasksByStatus: byStatus };
+    }),
+  );
+
+  server.registerTool(
+    "list_projects",
+    { description: "Projects of this workspace with task counts.", inputSchema: {} },
+    tool(async () => (await api<{ data: Record<string, unknown>[] }>("GET", "/projects")).data.map((p) => ({ id: p.displayId, name: p.name, description: p.description, status: p.status, tasks: p.tasks, done: p.done }))),
+  );
+
+  server.registerTool(
+    "create_project",
+    { description: "Create a project.", inputSchema: { name: z.string().min(1), description: z.string().optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional() } },
+    tool(async (v: { name: string; description?: string; color?: string }) => api("POST", "/projects", v)),
+  );
+
+  server.registerTool(
+    "list_tasks",
+    {
+      description: "List tasks, ordered as on the board. Filter by project, status, assignee (name, email or 'me') or a word in the title.",
+      inputSchema: { project: z.string().optional().describe("Project name or id like P-1."), status: z.string().optional().describe(STATUS_NOTE), assignee: z.string().optional(), search: z.string().optional(), mine: z.boolean().optional().describe("Only tasks assigned to the key's owner.") },
+    },
+    tool(async ({ project, status, assignee, search, mine }: { project?: string; status?: string; assignee?: string; search?: string; mine?: boolean }) => {
+      const p = new URLSearchParams();
+      if (project) p.set("project", await projectId(project));
+      if (status) p.set("status", status);
+      if (assignee && !mine) p.set("assignee", await memberId(assignee));
+      if (search) p.set("q", search);
+      if (mine) p.set("mine", "1");
+      const r = await api<{ data: Record<string, unknown>[] }>("GET", `/tasks?${p}`);
+      return r.data.map((t) => ({ id: t.displayId, title: t.title, project: t.projectName, status: t.status, priority: t.priority, assignee: t.assigneeName, due: t.dueDate, labels: t.labels, attachments: t.attachments, comments: t.comments }));
+    }),
+  );
+
+  server.registerTool(
+    "get_task",
+    { description: "One task in full: description, comments and attachments, with the latest AI review of each attached video.", inputSchema: { id: taskRef } },
+    tool(async ({ id }: { id: string }) => api("GET", `/tasks/${await taskId(id)}`)),
+  );
+
+  server.registerTool(
+    "create_task",
+    {
+      description: "Create a task in a project.",
+      inputSchema: { project: z.string().describe("Project name or id like P-1."), title: z.string().min(1), description: z.string().optional(), status: z.string().optional().describe(STATUS_NOTE), priority: z.enum(PRIORITIES).optional(), assignee: z.string().optional().describe("Member name or email."), dueDate: date.optional(), labels: z.array(z.string()).optional() },
+    },
+    tool(async ({ project, assignee, ...rest }: { project: string; assignee?: string; title: string; description?: string; status?: string; priority?: string; dueDate?: string; labels?: string[] }) =>
+      api("POST", "/tasks", { ...rest, projectId: await projectId(project), ...(assignee ? { assigneeId: await memberId(assignee) } : {}) })),
+  );
+
+  server.registerTool(
+    "update_task",
+    {
+      description: "Change a task: title, description, status, priority, assignee ('none' clears it), due date ('none' clears it), labels, or move it to another project.",
+      inputSchema: { id: taskRef, title: z.string().optional(), description: z.string().optional(), status: z.string().optional().describe(STATUS_NOTE), priority: z.enum(PRIORITIES).optional(), assignee: z.string().optional(), dueDate: z.string().optional(), labels: z.array(z.string()).optional(), project: z.string().optional() },
+    },
+    tool(async ({ id, assignee, dueDate, project, ...rest }: { id: string; assignee?: string; dueDate?: string; project?: string; [k: string]: unknown }) =>
+      api("PATCH", `/tasks/${await taskId(id)}`, {
+        ...rest,
+        ...(assignee !== undefined ? { assigneeId: assignee === "none" ? null : await memberId(assignee) } : {}),
+        ...(dueDate !== undefined ? { dueDate: dueDate === "none" ? null : dueDate } : {}),
+        ...(project ? { projectId: await projectId(project) } : {}),
+      })),
+  );
+
+  server.registerTool(
+    "comment_task",
+    { description: "Add a comment to a task.", inputSchema: { id: taskRef, body: z.string().min(1) } },
+    tool(async ({ id, body }: { id: string; body: string }) => api("POST", `/tasks/${await taskId(id)}/comments`, { body })),
+  );
+
+  server.registerTool(
+    "attach_file",
+    {
+      description: "Attach a file (video, image, audio, document, up to 200 MB) to a task. Give path (a file on the machine running this server), url, or small base64 data. For a big file on another machine use prepare_task_upload instead.",
+      inputSchema: { id: taskRef, path: z.string().optional(), url: z.string().url().optional(), data: z.string().optional().describe("Base64, only for a few MB."), filename: z.string().optional() },
+    },
+    tool(async ({ id, ...src }: { id: string; path?: string; url?: string; data?: string; filename?: string }) => {
+      const { blob, name } = await fileFrom(src);
+      const form = new FormData();
+      form.set("file", blob, name);
+      return upload(`/tasks/${await taskId(id)}/attachments`, form);
+    }),
+  );
+
+  server.registerTool(
+    "prepare_task_upload",
+    {
+      description: "Get a one-time booq address (30 minutes, one file) and a curl command that attaches a file to a task. Run the curl command in a shell on the machine that holds the file: it goes straight to booq, with no link or hosting step.",
+      inputSchema: { id: taskRef },
+    },
+    tool(async ({ id }: { id: string }) => {
+      const t = await api<{ url: string; expiresInMinutes: number; curl: string }>("POST", "/uploads/ticket", { taskId: await taskId(id) });
+      return { ...t, next: "Replace /path/to/video.mp4 in the curl command with the real file path and run it in a shell. The response lists the task's attachments." };
+    }),
+  );
+
+  server.registerTool(
+    "review_task_video",
+    {
+      description: "Have booq's AI watch a video attached to a task and say what is weak: hook, pacing, visuals, text, audio, call to action, format. Returns score, verdict, issues with time and exact fix, and a revisionBrief. The result is also posted as a comment on the task.",
+      inputSchema: { id: taskRef, file: z.string().describe("The attachment's file name, as in get_task.") },
+    },
+    tool(async ({ id, file }: { id: string; file: string }) => {
+      const tid = await taskId(id);
+      const t = await api<{ attachmentList: { assetId: string; name: string }[] }>("GET", `/tasks/${tid}`);
+      const hit = t.attachmentList.find((a) => a.name.toLowerCase() === file.toLowerCase());
+      if (!hit) throw new BooqError(404, `That task has no attachment named ${file}. Names: ${t.attachmentList.map((a) => a.name).join(", ") || "none"}.`);
+      return api("POST", `/tasks/${tid}/attachments/${hit.assetId}/review?wait=1`, {});
+    }),
+  );
+
+  if (!GENERATE) for (const t of generated) t.remove();
 
   return server;
 }
