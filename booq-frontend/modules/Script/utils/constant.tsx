@@ -11,11 +11,9 @@ export const STEPS = [
 export type Step = (typeof STEPS)[number]["id"];
 
 /** Views inside the Script step. */
-export const SCRIPT_VIEWS = ["Draft", "Versions", "Comments"] as const;
+export const SCRIPT_VIEWS = ["Draft", "Versions"] as const;
 
 export const TABS = [...SCRIPT_VIEWS, "References", "Storyboard", "Audio", "Produce"] as const;
-
-export const LENGTHS = ["15s", "30s", "45s", "60s"];
 
 export const TONES = [
   "Calm expert, a little funny",

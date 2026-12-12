@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import type {
@@ -42,8 +43,25 @@ function useBoardAction<I>(shortId: string, run: (input: I) => Promise<Storyboar
   });
 }
 
-export const useGenerateStoryboard = (shortId: string) =>
-  useBoardAction<void>(shortId, () => post(`/shorts/${shortId}/storyboard/generate`));
+export function useGenerateStoryboard(shortId: string) {
+  const qc = useQueryClient();
+  const base = useBoardAction<string | undefined>(shortId, (ai) =>
+    post(`/shorts/${shortId}/storyboard/generate`, { ai }),
+  );
+  // The server starts the pictures right after planning, so follow them.
+  return {
+    ...base,
+    mutate: ((v, o) =>
+      base.mutate(v, {
+        ...o,
+        onSuccess: (...args) => {
+          void qc.invalidateQueries({ queryKey: ["picture-status", shortId] });
+          void qc.invalidateQueries({ queryKey: ["produce", shortId] });
+          o?.onSuccess?.(...args);
+        },
+      })) as typeof base.mutate,
+  };
+}
 export const useSaveStoryboard = (shortId: string) =>
   useBoardAction<StoryboardPanel[]>(shortId, (panels) =>
     post(`/shorts/${shortId}/storyboard`, { panels }, "PUT"),
@@ -56,9 +74,61 @@ export const useNewStoryboardVersion = (shortId: string) =>
   useBoardAction<void>(shortId, () => post(`/shorts/${shortId}/storyboard/new-version`));
 export const useStoryboardNote = (shortId: string) =>
   useBoardAction<string>(shortId, (text) => post(`/shorts/${shortId}/storyboard/notes`, { text }));
+export const useMakeKeyframe = (shortId: string) =>
+  useBoardAction<{ panelId: string; model?: string }>(shortId, (v) =>
+    post(`/shorts/${shortId}/storyboard/panels/${v.panelId}/keyframe`, { model: v.model }),
+  );
+export type PictureStatus = {
+  running: boolean;
+  pending: string[];
+  done: number;
+  total: number;
+  error: string | null;
+};
+
+/** Follows the background run that makes every missing picture, and refreshes the board as pictures arrive. */
+export function usePictureStatus(shortId: string) {
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ["picture-status", shortId],
+    queryFn: () => api<PictureStatus>(`/shorts/${shortId}/storyboard/keyframes/status`),
+    refetchInterval: (s) => (s.state.data?.running ? 2000 : false),
+  });
+  const seen = (q.data?.done ?? 0) + (q.data?.running ? 0 : 1);
+  useEffect(() => {
+    void qc.invalidateQueries({ queryKey: boardKey(shortId) });
+  }, [seen, shortId, qc]);
+  return q;
+}
+export const useMakeAllKeyframes = (shortId: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (model?: string) =>
+      post<PictureStatus>(`/shorts/${shortId}/storyboard/keyframes/all`, { model }),
+    onSuccess: (s) => qc.setQueryData(["picture-status", shortId], s),
+  });
+};
+export const usePickKeyframe = (shortId: string) =>
+  useBoardAction<{ panelId: string; assetId: string }>(shortId, (v) =>
+    post(
+      `/shorts/${shortId}/storyboard/panels/${v.panelId}/keyframe`,
+      { assetId: v.assetId },
+      "PUT",
+    ),
+  );
+export const useImageModels = () =>
+  useQuery({
+    queryKey: ["image-models"],
+    queryFn: () =>
+      api<{ data: { id: string; label: string; likely: boolean }[]; endpoint: string | null }>(
+        "/images/models",
+      ),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
 export const useRegeneratePanel = (shortId: string) =>
-  useBoardAction<string>(shortId, (panelId) =>
-    post(`/shorts/${shortId}/storyboard/panels/${panelId}/regenerate`),
+  useBoardAction<{ panelId: string; ai?: string }>(shortId, (v) =>
+    post(`/shorts/${shortId}/storyboard/panels/${v.panelId}/regenerate`, { ai: v.ai }),
   );
 
 /* ---------- references ---------- */
@@ -121,6 +191,11 @@ export function useAudioActions(shortId: string) {
       mutationFn: (v: UpdateAudioInput) => post<AudioPlan>(`/shorts/${shortId}/audio`, v, "PUT"),
       onSuccess: set,
     }),
+    generateAudio: useMutation({
+      mutationFn: (v: { force?: boolean }) =>
+        post<AudioPlan>(`/shorts/${shortId}/audio/generate`, v),
+      onSuccess: set,
+    }),
     addSfx: useMutation({
       mutationFn: (v: CreateSfxInput) => post<AudioPlan>(`/shorts/${shortId}/audio/sfx`, v),
       onSuccess: set,
@@ -149,8 +224,8 @@ export const useProducePlan = (shortId: string) =>
 export function useSetEngine(shortId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (engine: VideoEngine) =>
-      post<ProducePlan>(`/shorts/${shortId}/produce`, { engine }, "PUT"),
+    mutationFn: (v: { engine: VideoEngine; imageModel?: string }) =>
+      post<ProducePlan>(`/shorts/${shortId}/produce`, v, "PUT"),
     onSuccess: (p) => qc.setQueryData(["produce", shortId], p),
   });
 }

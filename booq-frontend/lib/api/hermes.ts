@@ -55,6 +55,11 @@ export function useHermesActions() {
         send<HermesStatus>("POST", "/hermes/use", v),
       ...opts,
     }),
+    endpoint: useMutation({
+      mutationFn: (v: { baseUrl: string; apiKey?: string; model: string }) =>
+        send<HermesStatus>("POST", "/hermes/endpoint", v),
+      ...opts,
+    }),
     refresh,
   };
 }

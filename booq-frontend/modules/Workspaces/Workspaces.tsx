@@ -22,7 +22,6 @@ import { Skeleton } from "@/components/loading/skeleton";
 import { ErrorState } from "@/components/empty/error-state";
 import { dueText } from "@/modules/Pipeline/utils/helpers";
 import { cover, usd } from "@/modules/Workspaces/utils/helpers";
-import { ABOUT } from "@/modules/Workspaces/utils/constant";
 
 export function Workspaces() {
   const q = useWorkspaces();
@@ -105,7 +104,7 @@ export function Workspaces() {
                 <Chip>{w.id === "W-1" ? "Owner" : "Admin"}</Chip>
               )}
             </div>
-            <span className="text-xs text-t3">{ABOUT[w.name] ?? "No description yet."}</span>
+            <span className="text-xs text-t3">{w.about || "No description yet."}</span>
             <div className="flex gap-3 text-xs text-t3">
               <span>{w.accounts} accounts</span>
               <span>{w.shorts} shorts</span>
@@ -172,7 +171,7 @@ export function WorkspaceDetail({ id }: { id: string }) {
       <BackLink href="/workspaces">Workspaces</BackLink>
       <PageHead
         title={w.name}
-        subtitle={`${ABOUT[w.name] ?? ""} · Indonesian · WIB`}
+        subtitle={[w.about, w.language, w.timezone].filter(Boolean).join(" · ")}
         actions={
           isCurrent ? (
             <Chip color={C.blue}>Open now</Chip>
@@ -192,10 +191,9 @@ export function WorkspaceDetail({ id }: { id: string }) {
       />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
-          icon="eye"
-          label="Views this month"
-          value={w.name === "Bia Studio" ? "1.2M" : w.name === "Bay Kitchen" ? "184K" : "9.4K"}
-          delta="+12%"
+          icon="users"
+          label="Members"
+          value={String(w.members)}
         />
         <Kpi
           icon="film"

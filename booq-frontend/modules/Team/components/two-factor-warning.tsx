@@ -24,9 +24,9 @@ export function TwoFactorWarning({ members }: { members: Member[] }) {
       <Button
         size="sm"
         icon="send"
-        onClick={() => toast.success("Reminder sent. No email in mock mode.")}
+        onClick={() => void navigator.clipboard.writeText(`${window.location.origin}/signin`).then(() => toast.success("Sign-in link copied. Send it to them."))}
       >
-        Send reminder
+        Copy sign-in link
       </Button>
     </div>
   );

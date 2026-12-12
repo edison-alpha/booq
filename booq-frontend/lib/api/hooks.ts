@@ -11,6 +11,7 @@ import type {
   CreatePostsInput,
   CreateRevisionInput,
   CreateShortInput,
+  AgentModels,
   Job,
   JobDetail,
   Me,
@@ -43,6 +44,18 @@ export function useCreateShort() {
       api<Short>("/shorts", { method: "POST", headers: idem(), body: JSON.stringify(input) }),
     onSuccess: (short) =>
       qc.setQueryData<Page<Short>>(qk.shorts, (p) => (p ? { ...p, data: [short, ...p.data] } : p)),
+  });
+}
+
+export function useDeleteShort() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/shorts/${id}`, { method: "DELETE" }),
+    onSuccess: (_d, id) =>
+      qc.setQueryData<Page<Short>>(qk.shorts, (p) =>
+        p ? { ...p, data: p.data.filter((s) => s.id !== id) } : p,
+      ),
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.shorts }),
   });
 }
 
@@ -175,7 +188,7 @@ export function useReconnectAccount() {
 
 export const useSuggestCaption = () =>
   useMutation({
-    mutationFn: (input: { title: string; platform: string; series?: string | null }) =>
+    mutationFn: (input: { title: string; platform: string; series?: string | null; ai?: string }) =>
       api<{ caption: string }>("/ai/caption", { method: "POST", body: JSON.stringify(input) }),
   });
 
@@ -207,6 +220,12 @@ export const useAnalytics = (range: Range) =>
   });
 
 const qkAgent = ["agent"] as const;
+export const useAgentModels = () =>
+  useQuery({
+    queryKey: ["agent-models"],
+    queryFn: () => api<AgentModels>("/agent/models"),
+    staleTime: 60_000,
+  });
 export const useAgent = () =>
   useQuery({ queryKey: qkAgent, queryFn: () => api<AgentState>("/agent") });
 
@@ -215,8 +234,12 @@ export function useAgentMutations() {
   const set = (s: AgentState) => qc.setQueryData(qkAgent, s);
   return {
     send: useMutation({
-      mutationFn: (text: string) =>
-        api<AgentState>("/agent/messages", { method: "POST", body: JSON.stringify({ text }) }),
+      mutationFn: (v: {
+        text: string;
+        provider?: "claude" | "hermes";
+        model?: string;
+        images?: { mime: string; data: string }[];
+      }) => api<AgentState>("/agent/messages", { method: "POST", body: JSON.stringify(v) }),
       onSuccess: set,
     }),
     addIdeas: useMutation({

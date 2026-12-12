@@ -28,6 +28,17 @@ export type Env = {
   hermesRestartFile: string | undefined;
   storageDir: string;
   workerEnabled: boolean;
+  ayrshareKey: string | undefined;
+  falKey: string | undefined;
+  /** Folder of the Remotion project (booq-render/remotion after npm install). Unset means the Remotion engine is off. */
+  remotionDir: string | undefined;
+  /** Folders put in front of PATH when a render program starts, for example the Node install Remotion needs. */
+  renderPath: string | undefined;
+  /** Path of the Blender program. Unset means the Blender engine is off. */
+  blenderBin: string | undefined;
+  falModelKling: string;
+  falModelVeo: string;
+  falModelSeedance: string;
   /** Base URL of a self-hosted OpenAI-compatible TTS server, for the free voices. */
   freeTtsUrl: string | undefined;
   freeTtsKey: string | undefined;
@@ -72,6 +83,14 @@ export function env(): Env {
     hermesRestartFile: opt(e.HERMES_RESTART_FILE),
     storageDir: opt(e.BOOQ_STORAGE_DIR) ?? ".booq-files",
     workerEnabled: e.BOOQ_WORKER !== "0",
+    falKey: saved.fal_api_key ?? opt(e.FAL_KEY),
+    remotionDir: opt(e.REMOTION_DIR),
+    renderPath: opt(e.RENDER_PATH),
+    blenderBin: opt(e.BLENDER_BIN),
+    falModelKling: opt(e.FAL_MODEL_KLING) ?? "fal-ai/kling-video/v2.1/master/text-to-video",
+    falModelVeo: opt(e.FAL_MODEL_VEO) ?? "fal-ai/veo3",
+    falModelSeedance: opt(e.FAL_MODEL_SEEDANCE) ?? "fal-ai/bytedance/seedance/v1/pro/text-to-video",
+    ayrshareKey: saved.ayrshare_api_key ?? opt(e.AYRSHARE_API_KEY),
     freeTtsUrl: saved.free_tts_url ?? opt(e.FREE_TTS_URL),
     freeTtsKey: saved.free_tts_key ?? opt(e.FREE_TTS_KEY),
     freeTtsVoiceId: opt(e.FREE_TTS_VOICE_ID) ?? "default",

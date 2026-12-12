@@ -14,7 +14,7 @@ import { compact } from "@/modules/Pipeline/utils/helpers";
 export function CardBody({ s, job }: { s: Short; job?: Job }) {
   const open = useUi((u) => u.openModal);
   const router = useRouter();
-  const note = s.notes && <span className="text-xs text-t3">{s.notes}</span>;
+  const note = s.notes && <span className="line-clamp-2 break-words text-xs text-t3">{s.notes}</span>;
   switch (s.stage) {
     case "Ideas":
       return <>{note}</>;
@@ -45,7 +45,7 @@ export function CardBody({ s, job }: { s: Short; job?: Job }) {
     case "Producing":
       return job ? (
         <>
-          <span className="text-xs text-t3">{job.currentStep}</span>
+          <span className="truncate text-xs text-t3">{job.currentStep}</span>
           <div className="flex flex-col gap-1.5">
             <div className="flex text-xs">
               <span className="flex-1 text-t3">Job progress</span>

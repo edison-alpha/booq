@@ -25,7 +25,7 @@ export function Team() {
     <>
       <PageHead
         title="Team"
-        subtitle="People who can work in Bia Studio."
+        subtitle="People who can work in this workspace."
         actions={
           <Button
             variant="primary"

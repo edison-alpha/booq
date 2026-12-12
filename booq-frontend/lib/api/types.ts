@@ -12,7 +12,7 @@ export type Stage = (typeof STAGES)[number];
 export const PLATFORMS = ["TikTok", "Instagram", "YouTube", "Facebook", "Threads", "X"] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
-export const SHORT_LENGTHS = [15, 30, 45, 60] as const;
+export const SHORT_LENGTHS = [15, 30, 45, 60, 90, 120, 180] as const;
 export type ShortLength = (typeof SHORT_LENGTHS)[number];
 
 export interface Short {
@@ -247,7 +247,7 @@ export interface Analytics {
     published: number;
     publishedDelta: string;
   };
-  viewsSeries: { label: string; Bia: number; Bay: number; Lab: number }[];
+  viewsSeries: { label: string; views: number }[];
   goal: { target: number; current: number; daysLeft: number };
   funnel: { label: string; value: number }[];
   retention: { second: number; pct: number }[];
@@ -283,6 +283,10 @@ export interface AgentIdea {
   title: string;
   series: string;
   added: boolean;
+  /** The agreed concept: hook, angle, audience, key beats and what the reference pictures show. */
+  notes?: string;
+  /** Pictures from the chat that become references of the short when the idea is added. */
+  assetIds?: string[];
 }
 
 export interface AgentMessage {
@@ -293,6 +297,8 @@ export interface AgentMessage {
   tools: AgentTool[];
   ideas: AgentIdea[];
   links: { label: string; href: string }[];
+  /** Pictures the user attached, as asset ids. */
+  attachments?: string[];
   /** Seconds the agent spent before answering. */
   thoughtSec?: number;
   storyboards?: { title: string; scenes: number; seconds: number }[];
@@ -377,32 +383,80 @@ export interface Asset {
 export interface Integration {
   id: string;
   name: string;
-  group: "AI models" | "Storage and workflow";
+  group: "AI models" | "Storage and workflow" | "Social publishing";
   description: string;
   enabled: boolean;
   note: string;
   /** How it is connected from the app: with an API key, a service URL, Hermes accounts, or not yet possible. */
-  connect: "api_key" | "service_url" | "hermes" | "none";
+  connect: "api_key" | "service_url" | "hermes" | "google" | "none";
 }
 
 export interface HermesAccount {
   index: number;
   label: string;
   type: "oauth" | "api_key";
+  /** Set when the provider rejected this credential, so the page can say so. */
+  problem?: string;
 }
 
 export interface HermesProvider {
   id: string;
   name: string;
-  kind: "oauth" | "api_key";
+  kind: "oauth" | "api_key" | "endpoint";
+  /** A caution shown on the provider card, for providers that are not officially supported. */
+  warning?: string;
   accounts: HermesAccount[];
+}
+
+export interface AgentModel {
+  provider: "claude" | "hermes";
+  id: string;
+  label: string;
+}
+
+export interface AgentModels {
+  models: AgentModel[];
+  /** Why the list is empty, when it is. */
+  note: string | null;
 }
 
 export interface HermesStatus {
   gateway: "online" | "offline" | "not_configured";
   provider: string | null;
   model: string | null;
+  /** The custom endpoint the agent talks to, when it uses one. The key is never returned. */
+  baseUrl: string | null;
   providers: HermesProvider[];
+}
+
+export const DOC_KINDS = ["prd", "brand_assets", "brand_kit"] as const;
+export type DocKind = (typeof DOC_KINDS)[number];
+
+/** A document the workspace's AI reads before it writes: a PRD, brand assets notes, or a brand kit. */
+export interface WorkspaceDoc {
+  id: string;
+  kind: DocKind;
+  name: string;
+  source: "md" | "pdf";
+  /** Characters of text the AI can read. */
+  chars: number;
+  createdAt: string;
+}
+
+export interface HermesSkill {
+  name: string;
+  description: string;
+  category: string;
+  /** Installed from a registry, so it can be removed. Built-in skills cannot. */
+  removable: boolean;
+}
+
+export interface HermesSkillHit {
+  name: string;
+  identifier: string;
+  description: string;
+  source: string;
+  trust: string;
 }
 
 export interface HermesLogin {
@@ -439,6 +493,10 @@ export interface Workspace {
   dailyBudgetUsd: number;
   monthlyBudgetUsd: number;
   spentMonthUsd: number;
+  /** Hermes skills every AI task in this workspace loads, so the writing stays consistent. */
+  skills: string[];
+  /** How pictures and video look in this workspace: characters, colours, mood. Used for storyboards, picture prompts and the video director. */
+  visualStyle: string;
   about?: string;
   language?: "Indonesian" | "English" | "Both";
   timezone?: string;
@@ -493,6 +551,8 @@ export interface StoryboardPanel {
   durationMs: number;
   overlayText: string;
   locked: boolean;
+  /** A picture of this panel, made before rendering so it can be checked and adjusted. */
+  keyframeAssetId?: string | null;
 }
 
 export interface ReviewNote {
@@ -568,6 +628,8 @@ export interface AudioPlan {
   language: AudioLanguage;
   dub: { enabled: boolean; language: AudioLanguage; provider: VoiceProvider };
   sfx: SfxCue[];
+  /** The saved narration track. `current` is false when the script or voice changed after it was made. */
+  voiceover: { assetId: string; duration: string | null; current: boolean } | null;
   updatedAt: string;
 }
 
@@ -587,19 +649,44 @@ export interface CreateSfxInput {
 
 export const VIDEO_ENGINES = [
   {
+    id: "slides",
+    name: "Built-in slideshow",
+    hint: "Draws each storyboard panel as a title card. Needs no account, so it always renders.",
+  },
+  {
+    id: "images",
+    name: "AI images",
+    hint: "One image per panel from the model you connected to Hermes, slowly zoomed. The endpoint must offer image generation.",
+  },
+  {
+    id: "director",
+    name: "AI director",
+    hint: "Your connected model plans the camera move, cut and text for every panel, then the server renders it. Needs no extra software.",
+  },
+  {
+    id: "remotion",
+    name: "Remotion",
+    hint: "The model directs, Remotion renders animated React scenes. Needs Remotion installed on a render machine (see booq-render/README.md).",
+  },
+  {
+    id: "blender",
+    name: "Blender",
+    hint: "The model directs, Blender renders 3D camera moves over your pictures. Needs Blender installed on a render machine (see booq-render/README.md).",
+  },
+  {
     id: "kling",
     name: "Kling",
-    hint: "Aimed at keeping one character the same across shots.",
+    hint: "Needs a fal.ai key. Aimed at keeping one character the same across shots.",
   },
   {
     id: "veo",
     name: "Veo",
-    hint: "Lets you fix the first and last frame of a shot. Its built-in audio is muted so ElevenLabs stays in charge.",
+    hint: "Needs a fal.ai key. Lets you fix the first and last frame of a shot. Its built-in audio is muted.",
   },
   {
     id: "seedance",
     name: "Seedance",
-    hint: "Takes many reference images in one shot.",
+    hint: "Needs a fal.ai key. Takes many reference images in one shot.",
   },
 ] as const;
 export type VideoEngine = (typeof VIDEO_ENGINES)[number]["id"];
@@ -607,4 +694,6 @@ export type VideoEngine = (typeof VIDEO_ENGINES)[number]["id"];
 export interface ProducePlan {
   shortId: string;
   engine: VideoEngine;
+  /** The image model name, used by the AI images engine. */
+  imageModel: string;
 }

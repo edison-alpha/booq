@@ -45,16 +45,23 @@ export function ShortCard({
       {...(overlay || !draggable ? {} : { ...attributes, ...listeners })}
       onClick={overlay ? undefined : openOnClick(() => router.push(`/shorts/${short.id}`))}
       className={cn(
-        "flex cursor-pointer touch-none flex-col gap-2.5 rounded-[14px] bg-s2 p-3 hover:bg-s3 outline-none focus-visible:ring-2 focus-visible:ring-blue2",
+        "flex min-w-0 cursor-pointer touch-none flex-col gap-2.5 rounded-[14px] bg-s2 p-3 hover:bg-s3 outline-none focus-visible:ring-2 focus-visible:ring-blue2",
         draggable && "cursor-grab",
         isDragging && "opacity-40",
         overlay && "cursor-grabbing shadow-pop",
       )}
     >
-      <div className="flex items-center gap-1.5">
+      <div className="flex min-w-0 items-center gap-1.5">
         <SeriesChip series={short.series} />
         {short.tag && <Chip color={short.tag === "Agent idea" ? C.blue : C.gray}>{short.tag}</Chip>}
-        {short.currentJobId && short.stage === "Producing" && <Chip>{short.currentJobId}</Chip>}
+        {short.currentJobId && short.stage === "Producing" && (
+          <span
+            className="min-w-0 max-w-[96px] truncate"
+            title={job?.displayId ?? short.currentJobId}
+          >
+            <Chip>{job?.displayId ?? "Job"}</Chip>
+          </span>
+        )}
         <span className="flex-1" />
         {!overlay && <RowMenu s={short} />}
       </div>
@@ -70,7 +77,7 @@ export function ShortCard({
       ) : (
         <Link
           href={`/shorts/${short.id}`}
-          className="rounded text-[13px] font-bold leading-snug outline-none hover:underline focus-visible:ring-2 focus-visible:ring-blue2"
+          className="block min-w-0 truncate rounded text-[13px] font-bold leading-snug outline-none hover:underline focus-visible:ring-2 focus-visible:ring-blue2"
         >
           {short.title}
         </Link>

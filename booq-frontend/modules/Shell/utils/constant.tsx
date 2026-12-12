@@ -67,7 +67,6 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     items: [
       {
         href: "/integrations",
-        modal: "connectors",
         label: "Connectors",
         icon: "plug",
         badge: "connectors",
@@ -123,7 +122,6 @@ export const PRIMARY: Record<
   analytics: { label: "Export report", icon: "download", href: "/analytics?tab=overview" },
   inbox: { label: "Mark all read", icon: "check", href: "/inbox" },
   assets: { label: "Upload", icon: "upload", modal: "upload" },
-  integrations: { label: "Add custom MCP", icon: "plus", modal: "mcp" },
   workspaces: { label: "New workspace", icon: "plus", modal: "newworkspace" },
   accounts: { label: "Connect account", icon: "plus", modal: "connect" },
   team: { label: "Invite people", icon: "plus", modal: "invite" },

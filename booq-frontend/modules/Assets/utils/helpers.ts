@@ -18,10 +18,8 @@ export const sizeMb = (a: Asset) => {
   return m ? Number(m[1]) * (m[2] === "GB" ? 1024 : m[2] === "KB" ? 1 / 1024 : 1) : 0;
 };
 
-export const coverOf = (a: Asset) =>
-  a.kind === "Video" || a.kind === "Image" || a.kind === "3D set"
-    ? `/media/frame${idNum(a) % 10}.jpg`
-    : null;
+/** Assets carry no preview image yet, so the icon is shown instead of a made-up cover. */
+export const coverOf = (_a: Asset): string | null => null;
 
 const SORTERS: Record<(typeof SORTS)[number], (a: Asset, b: Asset) => number> = {
   Newest: (a, b) => idNum(b) - idNum(a),
@@ -34,9 +32,13 @@ export const sortAssets = (list: Asset[], sort: (typeof SORTS)[number]) =>
   [...list].sort(SORTERS[sort]);
 
 /** Storage used, split into the groups shown in the storage bar. */
-export const storageParts = (usedGb: number): [label: string, color: string, gb: number][] => [
-  ["Videos", C.blue, usedGb * 0.56],
-  ["3D sets", C.violet, usedGb * 0.25],
-  ["Audio", C.pink, usedGb * 0.12],
-  ["Images", C.amber, usedGb * 0.07],
-];
+export const storageParts = (assets: Asset[]): [label: string, color: string, mb: number][] => {
+  const sum = (kinds: string[]) => assets.filter((a) => kinds.includes(a.kind)).reduce((n, a) => n + sizeMb(a), 0);
+  return [
+    ["Videos", C.blue, sum(["Video"])],
+    ["3D sets", C.violet, sum(["3D set"])],
+    ["Audio", C.pink, sum(["Audio"])],
+    ["Images", C.amber, sum(["Image"])],
+    ["Brand", C.green, sum(["Brand"])],
+  ];
+};

@@ -1,0 +1,87 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "./client";
+
+const send = <T>(method: string, path: string, body?: unknown) =>
+  api<T>(path, {
+    method,
+    headers: { "idempotency-key": crypto.randomUUID() },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+/** Opens Google's consent screen for a YouTube channel or the calendar, then returns here. */
+export const useConnectGoogle = () =>
+  useMutation({
+    mutationFn: async (kind: "youtube" | "calendar") => {
+      const { url } = await send<{ url: string }>("POST", "/connect/google", {
+        kind,
+        app: window.location.origin,
+      });
+      window.location.assign(url);
+    },
+  });
+
+function useRefreshing() {
+  const qc = useQueryClient();
+  return () => {
+    for (const k of ["integrations", "accounts", "posts"])
+      void qc.invalidateQueries({ queryKey: [k] });
+  };
+}
+
+export const useCalendarSync = () =>
+  useMutation({
+    mutationFn: () =>
+      send<{ created: number; updated: number; removed: number }>("POST", "/calendar/sync"),
+    onSuccess: useRefreshing(),
+  });
+
+/** Pulls the accounts linked in the publishing hub into booq. */
+export const useSocialSync = () =>
+  useMutation({
+    mutationFn: () => send<{ accounts: number }>("POST", "/social/sync"),
+    onSuccess: useRefreshing(),
+  });
+
+export const useAttachVideo = (shortId: string) => {
+  const qc = useQueryClient();
+  return {
+    attach: useMutation({
+      mutationFn: (assetId: string) => send("PUT", `/shorts/${shortId}/video`, { assetId }),
+      onSuccess: () => void qc.invalidateQueries({ queryKey: ["short-video", shortId] }),
+    }),
+    detach: useMutation({
+      mutationFn: () => send("DELETE", `/shorts/${shortId}/video`),
+      onSuccess: () => void qc.invalidateQueries({ queryKey: ["short-video", shortId] }),
+    }),
+  };
+};
+
+export type ShortVideo = { assetId: string | null; name: string | null; url: string | null };
+export const useShortVideo = (shortId: string) =>
+  useQuery({
+    queryKey: ["short-video", shortId],
+    queryFn: () => api<ShortVideo>(`/shorts/${shortId}/video`),
+    staleTime: 30 * 60_000,
+  });
+
+/** A short-lived link to one stored file, for a player. */
+export const useAssetLink = (assetId: string | null | undefined) =>
+  useQuery({
+    queryKey: ["asset-link", assetId],
+    queryFn: () => api<{ name: string; url: string }>(`/assets/${assetId}/link`),
+    enabled: Boolean(assetId),
+    staleTime: 4 * 60_000,
+  });
+
+/** Opens a short-lived download link for stored files. */
+export async function downloadAssets(ids: string[]) {
+  for (const id of ids) {
+    const { url, name } = await api<{ url: string; name: string }>(`/assets/${id}/link`);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.click();
+  }
+}

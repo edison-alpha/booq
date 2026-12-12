@@ -1,6 +1,7 @@
 import { mockEnabled, mockRequest } from "@/lib/mock/core";
 import "@/lib/mock";
 import { ApiError } from "./error";
+import { useUi } from "@/lib/stores/ui-store";
 
 export { ApiError };
 import type { Problem } from "./types";
@@ -11,6 +12,15 @@ const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3400";
 export const signInUrl = () =>
   `${BASE}/api/auth/google/start${typeof window === "undefined" ? "" : `?app=${encodeURIComponent(window.location.origin)}`}`;
 
+const TOKEN_KEY = "booq_token";
+/** Fallback for browsers that drop the API's cross-site cookie (local development). */
+export const setToken = (t: string | null) => {
+  if (typeof window === "undefined") return;
+  if (t) localStorage.setItem(TOKEN_KEY, t);
+  else localStorage.removeItem(TOKEN_KEY);
+};
+const getToken = () => (typeof window === "undefined" ? null : localStorage.getItem(TOKEN_KEY));
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (mockEnabled()) return mockRequest<T>(path, init);
   let res: Response;
@@ -18,7 +28,12 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     res = await fetch(`${BASE}/api${path}`, {
       ...init,
       credentials: "include",
-      headers: { "content-type": "application/json", ...init.headers },
+      headers: {
+        "content-type": "application/json",
+        ...(getToken() ? { authorization: `Bearer ${getToken()}` } : {}),
+        ...(useUi.getState().workspaceId ? { "x-workspace": useUi.getState().workspaceId! } : {}),
+        ...init.headers,
+      },
     });
   } catch {
     throw new ApiError(0, "network.unreachable", "Cannot reach the booq server.");

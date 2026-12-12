@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { useCreateJobSimple } from "@/lib/api/hooks";
+import { useAssetLink } from "@/lib/api/connect";
 import { useAudioActions, useAudioPlan, useStoryboard, useVoices } from "@/lib/api/studio";
 import {
   AUDIO_LANGUAGES,
@@ -31,12 +32,29 @@ const PROVIDERS = [
   { value: "free", label: "Free" },
 ] as const;
 
-const BROWSER_LANG: Record<AudioLanguage, string> = {
-  Indonesian: "id-ID",
-  English: "en-US",
-  Japanese: "ja-JP",
-  Spanish: "es-ES",
-};
+/** Plays a stored audio file. The link is short-lived, so it is asked for when the player is shown. */
+function AudioPlayer({ assetId, name }: { assetId: string; name: string }) {
+  const link = useAssetLink(assetId);
+  if (link.isPending) return <span className="text-xs text-t3">Loading the audio…</span>;
+  if (link.error)
+    return (
+      <span
+        role="alert"
+        className="text-xs text-red"
+      >
+        {link.error.message}
+      </span>
+    );
+  return (
+    <audio
+      controls
+      preload="metadata"
+      src={link.data.url}
+      aria-label={name}
+      className="h-10 w-full"
+    />
+  );
+}
 
 const fail = (e: Error) => toast.error(e.message);
 
@@ -63,31 +81,26 @@ function Plan({ plan, shortId, beats }: { plan: AudioPlan; shortId: string; beat
   const voices = useVoices();
   const act = useAudioActions(shortId);
   const createJob = useCreateJobSimple();
-  const [speaking, setSpeaking] = useState(false);
 
   const list = voices.data?.data ?? [];
   const usable = list.filter(
     (v) => v.provider === plan.provider && v.languages.includes(plan.language),
   );
-  const canSpeak = typeof window !== "undefined" && "speechSynthesis" in window;
-  const text = beats.map((b) => b.text).join(" ");
+  const hasScript = beats.some((b) => b.text.trim());
+  const vo = plan.voiceover;
+  const pendingSfx = plan.sfx.filter((c) => c.status !== "ready").length;
 
   const update = (v: Parameters<typeof act.update.mutate>[0]) =>
     act.update.mutate(v, { onError: fail });
 
-  const preview = () => {
-    if (speaking) {
-      window.speechSynthesis.cancel();
-      setSpeaking(false);
-      return;
-    }
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = BROWSER_LANG[plan.language];
-    u.onend = () => setSpeaking(false);
-    u.onerror = () => setSpeaking(false);
-    setSpeaking(true);
-    window.speechSynthesis.speak(u);
-  };
+  const create = (force: boolean) =>
+    act.generateAudio.mutate(
+      { force },
+      {
+        onSuccess: () => toast.success("Audio is ready. The video will use it as it is."),
+        onError: fail,
+      },
+    );
 
   const startDub = () =>
     createJob.mutate(
@@ -142,30 +155,65 @@ function Plan({ plan, shortId, beats }: { plan: AudioPlan; shortId: string; beat
                 : "No ElevenLabs voice matches this language yet."}
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-2.5">
-            {plan.provider === "free" ? (
-              <Button
-                icon={speaking ? "pause" : "play"}
-                onClick={preview}
-                disabled={!canSpeak || !text.trim()}
-              >
-                {speaking ? "Stop preview" : "Preview with browser voice"}
-              </Button>
+          <div className="flex flex-col gap-2.5 rounded-xl bg-s2 p-3.5">
+            {vo ? (
+              <>
+                <div className="flex items-center gap-2 text-[13px]">
+                  <b className="flex-1">Voice-over{vo.duration ? ` · ${vo.duration}` : ""}</b>
+                  <Chip color={vo.current ? C.green : C.amber}>
+                    {vo.current ? "Up to date" : "Out of date"}
+                  </Chip>
+                </div>
+                <AudioPlayer
+                  assetId={vo.assetId}
+                  name="Voice-over"
+                />
+                {!vo.current && (
+                  <p className="text-xs text-amber">
+                    The script or the voice changed after this was made. Create it again to match,
+                    or the video keeps this version.
+                  </p>
+                )}
+              </>
             ) : (
-              <Button
-                icon="play"
-                disabled
-              >
-                Preview with ElevenLabs
-              </Button>
+              <span className="text-[13px] text-t2">
+                No voice-over yet. Create it here, listen to it, and the video reuses it instead of
+                generating it again.
+              </span>
             )}
-            <span className="min-w-0 flex-1 text-xs text-t3">
-              {plan.provider === "free"
-                ? canSpeak
-                  ? "Only a quick check. The final track uses the open-source voice on the server."
-                  : "This browser has no speech preview."
-                : "Needs the server connected with an ElevenLabs key."}
-            </span>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Button
+                variant={vo ? undefined : "primary"}
+                icon="mic"
+                disabled={act.generateAudio.isPending || !plan.voiceId || !hasScript}
+                onClick={() => create(Boolean(vo))}
+              >
+                {act.generateAudio.isPending
+                  ? "Creating the audio…"
+                  : vo
+                    ? "Create it again"
+                    : pendingSfx
+                      ? "Create voice-over and sound effects"
+                      : "Create voice-over"}
+              </Button>
+              {vo && pendingSfx > 0 && !act.generateAudio.isPending && (
+                <Button
+                  icon="wand"
+                  onClick={() => create(false)}
+                >
+                  Create {pendingSfx} missing sound {pendingSfx === 1 ? "effect" : "effects"}
+                </Button>
+              )}
+              <span className="min-w-0 flex-1 text-xs text-t3">
+                {!hasScript
+                  ? "Write the script first."
+                  : !plan.voiceId
+                    ? "Pick a voice first."
+                    : plan.provider === "elevenlabs"
+                      ? "Made with ElevenLabs. Sound effects are made in the same step."
+                      : "Made with the open-source voice on the server."}
+              </span>
+            </div>
           </div>
         </Card>
 
@@ -384,6 +432,20 @@ function Sfx({ plan, shortId }: { plan: AudioPlan; shortId: string }) {
               {panelNo > 0 && ` · panel ${panelNo}`}
             </span>
             <span className="text-[13px] text-t2">{c.prompt}</span>
+            {c.status === "ready" && c.assetId && (
+              <AudioPlayer
+                assetId={c.assetId}
+                name={c.label}
+              />
+            )}
+            {c.error && (
+              <span
+                role="alert"
+                className="text-xs text-red"
+              >
+                {c.error}
+              </span>
+            )}
             <div className="flex items-center gap-2.5">
               {c.status !== "ready" && (
                 <Button

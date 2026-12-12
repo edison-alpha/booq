@@ -11,25 +11,22 @@ import { Segmented } from "@/components/tabs/segmented";
 import { AssetsGrid } from "@/modules/Assets/components/assets-grid";
 import { AssetsTable } from "@/modules/Assets/components/assets-table";
 import { AssetsToolbar } from "@/modules/Assets/components/assets-toolbar";
-import { DriveCard } from "@/modules/Assets/components/drive-card";
 import { FolderGrid } from "@/modules/Assets/components/folder-grid";
 import { SelectionBar } from "@/modules/Assets/components/selection-bar";
 import { StorageCard } from "@/modules/Assets/components/storage-card";
 import { useAssetLibrary } from "@/modules/Assets/hooks/useAssetLibrary";
-import { useDrive } from "@/modules/Assets/hooks/useDrive";
 import { VIEW_OPTIONS } from "@/modules/Assets/utils/constant";
 
 export function Assets() {
   const openModal = useUi((u) => u.openModal);
   const lib = useAssetLibrary();
-  const drive = useDrive();
   const { query, list } = lib;
 
   return (
     <>
       <PageHead
         title="Asset Library"
-        subtitle="Renders, 3D sets, voice-overs, music and brand files for Bia Studio."
+        subtitle="Renders, 3D sets, voice-overs, music and brand files for this workspace."
         actions={
           <>
             <Segmented
@@ -38,14 +35,6 @@ export function Assets() {
               onChange={lib.setView}
               options={VIEW_OPTIONS}
             />
-            {!drive.connected && (
-              <Button
-                icon="plug"
-                onClick={drive.toggle}
-              >
-                Connect Drive
-              </Button>
-            )}
             <Button
               variant="primary"
               icon="upload"
@@ -56,13 +45,7 @@ export function Assets() {
           </>
         }
       />
-      <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
-        <StorageCard />
-        <DriveCard
-          connected={drive.connected}
-          onToggle={drive.toggle}
-        />
-      </div>
+      <StorageCard assets={lib.list} />
 
       <AssetsToolbar lib={lib} />
       <FolderGrid
@@ -72,6 +55,7 @@ export function Assets() {
 
       {!!lib.selected.length && (
         <SelectionBar
+          ids={lib.selected}
           count={lib.selected.length}
           onDelete={() => void lib.deleteSelected()}
           onClear={lib.clearSelection}

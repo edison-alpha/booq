@@ -1,7 +1,9 @@
 import type { z } from "zod";
 import { env } from "../env.ts";
 import { AppError } from "../errors.ts";
+import { oneShotFull, workspaceSkills, workspaceStyle } from "../hermes.ts";
 import { assertBudget, recordCall } from "./budget.ts";
+import { currentChoice } from "./choice.ts";
 
 export const notConfigured = (what: string, how: string) =>
   new AppError(503, "provider.not_configured", `${what} is not set up on the server. ${how}`);
@@ -10,7 +12,8 @@ export type ToolDef = { name: string; description: string; input_schema: Record<
 export type Block =
   | { type: "text"; text: string }
   | { type: "tool_use"; id: string; name: string; input: Record<string, unknown> }
-  | { type: "tool_result"; tool_use_id: string; content: string };
+  | { type: "tool_result"; tool_use_id: string; content: string }
+  | { type: "image"; source: { type: "base64"; media_type: string; data: string } };
 export type Msg = { role: "user" | "assistant"; content: string | Block[] };
 
 export type ClaudeResult = { text: string; blocks: Block[]; stop: string };
@@ -18,14 +21,50 @@ export type ClaudeResult = { text: string; blocks: Block[]; stop: string };
 type Ctx = { workspaceId: string; purpose: string; jobId?: string | null };
 
 export const claudeReady = () => Boolean(env().anthropicKey);
+/** Writing tasks run on Claude when its key is saved, otherwise on whatever model the Hermes agent is set to use. */
+export const aiReady = () => Boolean(env().anthropicKey || env().hermesUrl);
+
+async function viaHermes(ctx: Ctx, opts: { system: string; messages: Msg[] }): Promise<ClaudeResult> {
+  const { hermesUrl, hermesKey, hermesModel } = env();
+  await assertBudget(ctx.workspaceId);
+  const res = await fetch(`${hermesUrl!.replace(/\/$/, "")}/chat/completions`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(hermesKey ? { authorization: `Bearer ${hermesKey}` } : {}) },
+    body: JSON.stringify({ model: hermesModel, messages: [{ role: "system", content: opts.system }, ...opts.messages.map((m) => ({ role: m.role, content: typeof m.content === "string" ? m.content : "" }))] }),
+    signal: AbortSignal.timeout(180_000),
+  }).catch(() => {
+    throw new AppError(502, "provider.unreachable", "Could not reach the Hermes agent. Try again shortly.");
+  });
+  if (!res.ok) throw new AppError(502, "provider.failed", `The Hermes agent rejected the request (${res.status}).`);
+  const body = (await res.json()) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
+  const text = body.choices?.[0]?.message?.content?.trim() ?? "";
+  if (/^HTTP \d{3}\b/.test(text)) throw new AppError(502, "provider.failed", `Hermes could not use its AI provider (${text.slice(0, 80)}). Check the account under Integrations, Hermes.`);
+  await recordCall(ctx.workspaceId, ctx.purpose, { provider: "hermes", model: hermesModel, tokensIn: body.usage?.prompt_tokens ?? 0, tokensOut: body.usage?.completion_tokens ?? 0 }, ctx.jobId);
+  return { text, blocks: [{ type: "text", text }], stop: "end_turn" };
+}
 
 /** One Messages API call. Cost and tokens are recorded, and the workspace budget is checked first. */
 export async function claude(
   ctx: Ctx,
-  opts: { system: string; messages: Msg[]; tools?: ToolDef[]; maxTokens?: number },
+  opts: { system: string; messages: Msg[]; tools?: ToolDef[]; maxTokens?: number; model?: string },
 ): Promise<ClaudeResult> {
-  const { anthropicKey, claudeModel } = env();
-  if (!anthropicKey) throw notConfigured("Claude", "Set ANTHROPIC_API_KEY in the backend .env.");
+  const choice = currentChoice();
+  const native = choice?.kind === "hermes" && !opts.tools?.length;
+  opts = { ...opts, system: opts.system + (await workspaceStyle(ctx.workspaceId, !native)) };
+  if (choice?.kind === "hermes" && !opts.tools?.length) {
+    await assertBudget(ctx.workspaceId);
+    const prompt = [opts.system, ...opts.messages.map((m) => (typeof m.content === "string" ? `${m.role === "user" ? "User" : "Assistant"}: ${m.content}` : ""))].join("\n\n");
+    const r = await oneShotFull(choice.provider, choice.model, prompt, { skills: await workspaceSkills(ctx.workspaceId) });
+    const text = r.text;
+    await recordCall(ctx.workspaceId, ctx.purpose, { provider: "hermes", model: `${choice.provider}${choice.model ? `/${choice.model}` : ""}`, tokensIn: r.tokensIn, tokensOut: r.tokensOut, costUsd: r.costUsd }, ctx.jobId);
+    return { text, blocks: [{ type: "text", text }], stop: "end_turn" };
+  }
+  const { anthropicKey } = env();
+  const claudeModel = opts.model ?? (choice?.kind === "claude" ? choice.model : env().claudeModel);
+  if (!anthropicKey) {
+    if (env().hermesUrl && !opts.tools?.length) return viaHermes(ctx, opts);
+    throw notConfigured("An AI model", "Save a Claude key under Integrations, or connect a model to Hermes.");
+  }
   await assertBudget(ctx.workspaceId);
   let res: Response;
   try {
@@ -81,5 +120,5 @@ export async function claudeJson<S extends z.ZodType>(
   } catch {
     /* falls through to the error below */
   }
-  throw new AppError(502, "ai.bad_output", "Claude replied in a format that could not be used. Try again.");
+  throw new AppError(502, "ai.bad_output", "The model replied in a format that could not be used. Try again.");
 }

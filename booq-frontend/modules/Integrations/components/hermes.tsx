@@ -48,6 +48,7 @@ export function HermesPanel({ only }: { only?: string }) {
           p={p}
           active={s.provider === p.id}
           model={s.model}
+          baseUrl={s.baseUrl}
         />
       ))}
     </div>
@@ -58,14 +59,18 @@ function Provider({
   p,
   active,
   model,
+  baseUrl,
 }: {
   p: HermesProvider;
   active: boolean;
   model: string | null;
+  baseUrl: string | null;
 }) {
   const act = useHermesActions();
   const [label, setLabel] = useState("");
   const [key, setKey] = useState("");
+  const [url, setUrl] = useState(active ? (baseUrl ?? "") : "");
+  const [epModel, setEpModel] = useState(active ? (model ?? "") : "");
   const [useModel, setUseModel] = useState(active ? (model ?? "") : "");
   const [loginId, setLoginId] = useState<string | null>(null);
   const [code, setCode] = useState("");
@@ -97,7 +102,21 @@ function Provider({
         <b className="flex-1 text-[14px]">{p.name}</b>
         {active && <Chip tone="green">Used by the agent</Chip>}
       </div>
-      {p.accounts.length === 0 ? (
+      {p.warning && (
+        <p
+          role="note"
+          className="rounded-lg bg-amber/10 p-2.5 text-xs text-amber"
+        >
+          {p.warning}
+        </p>
+      )}
+      {p.kind === "endpoint" ? (
+        <span className="text-[13px] text-t3">
+          {active && baseUrl
+            ? `Using ${baseUrl}`
+            : "Any OpenAI-compatible service: your own gateway, OpenRouter, Gemini's compatible URL and others."}
+        </span>
+      ) : p.accounts.length === 0 ? (
         <span className="text-[13px] text-t3">No accounts connected yet.</span>
       ) : (
         <ul className="flex flex-col gap-1.5">
@@ -107,8 +126,8 @@ function Provider({
               className="flex items-center gap-2 text-[13px]"
             >
               <span className="flex-1 truncate">{a.label}</span>
-              <span className="text-xs text-t3">
-                {a.type === "oauth" ? "Signed in" : "API key"}
+              <span className={a.problem ? "text-xs text-red" : "text-xs text-t3"} title={a.problem}>
+                {a.problem ? "Rejected" : a.type === "oauth" ? "Signed in" : "API key"}
               </span>
               <button
                 type="button"
@@ -131,7 +150,74 @@ function Provider({
         </ul>
       )}
 
-      {p.kind === "api_key" ? (
+      {p.kind === "endpoint" ? (
+        <form
+          className="flex flex-col gap-2.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            act.endpoint.mutate(
+              { baseUrl: url.trim(), apiKey: key.trim() || undefined, model: epModel.trim() },
+              {
+                onSuccess: () => {
+                  setKey("");
+                  toast.success("The agent now uses this endpoint.");
+                },
+                onError: (er) => toast.error(er.message),
+              },
+            );
+          }}
+        >
+          <Field
+            label="Base URL"
+            htmlFor={`${p.id}-url`}
+            hint="Ends before /chat/completions, for example https://generativelanguage.googleapis.com/v1beta/openai"
+          >
+            <TextInput
+              id={`${p.id}-url`}
+              type="url"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://api.example.com/v1"
+              required
+            />
+          </Field>
+          <Field
+            label="API key"
+            htmlFor={`${p.id}-key`}
+            hint={active ? "Leave empty to keep the saved key." : "Stored by Hermes on the server."}
+          >
+            <TextInput
+              id={`${p.id}-key`}
+              type="password"
+              autoComplete="off"
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+              placeholder="Paste the key"
+              required={!active}
+            />
+          </Field>
+          <Field
+            label="Model"
+            htmlFor={`${p.id}-model`}
+          >
+            <TextInput
+              id={`${p.id}-model`}
+              value={epModel}
+              onChange={(e) => setEpModel(e.target.value)}
+              placeholder="Model name the service expects"
+              required
+            />
+          </Field>
+          <Button
+            type="submit"
+            variant="primary"
+            icon="plug"
+            disabled={act.endpoint.isPending}
+          >
+            {active ? "Update endpoint" : "Use this endpoint"}
+          </Button>
+        </form>
+      ) : p.kind === "api_key" ? (
         <form
           className="flex flex-col gap-2.5"
           onSubmit={(e) => {

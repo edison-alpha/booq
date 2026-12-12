@@ -32,31 +32,18 @@ export function Overview({ a }: { a: Analytics }) {
       <div className="grid items-start gap-4 lg:grid-cols-[1.6fr_1fr]">
         <Card>
           <SectionHead
-            title="Views per workspace"
-            subtitle="In thousands, all platforms"
+            title="Views"
+            subtitle="All platforms"
           />
-          <div className="flex gap-4 text-xs text-t2">
-            {[
-              ["Bia Studio", COLORS[0]],
-              ["Bay Kitchen", COLORS[1]],
-              ["Pet Lab", COLORS[2]],
-            ].map(([n, c]) => (
-              <span
-                key={n}
-                className="flex items-center gap-1.5"
-              >
-                <i
-                  className="size-2 rounded-full"
-                  style={{ background: c }}
-                />
-                {n}
-              </span>
-            ))}
-          </div>
-          <Chart label="Views per workspace over the period, Bia Studio is highest and still rising">
+          {a.viewsSeries.every((p) => p.views === 0) && (
+            <span className="text-[13px] text-t3">
+              No view counts yet. They appear after posts go out and their platforms report back.
+            </span>
+          )}
+          <Chart label="Views over the period">
             <AreaChart data={a.viewsSeries}>
               <defs>
-                {["Bia", "Bay", "Lab"].map((k, i) => (
+                {["views"].map((k, i) => (
                   <linearGradient
                     key={k}
                     id={`g-${k}`}
@@ -93,10 +80,10 @@ export function Overview({ a }: { a: Analytics }) {
                 axisLine={false}
                 fontSize={12}
                 width={40}
-                tickFormatter={(v: number) => `${v}K`}
+                tickFormatter={(v: number) => compact(v)}
               />
               <Tooltip {...TOOLTIP} />
-              {["Bia", "Bay", "Lab"].map((k, i) => (
+              {["views"].map((k, i) => (
                 <Area
                   key={k}
                   dataKey={k}

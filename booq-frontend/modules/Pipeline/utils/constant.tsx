@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PLATFORMS, type Stage } from "@/lib/api/types";
+import { PLATFORMS, SHORT_LENGTHS, type ShortLength, type Stage } from "@/lib/api/types";
 
 export const RULES = [
   {
@@ -27,7 +27,7 @@ export const RULES = [
 export const schema = z.object({
   title: z.string().trim().min(1, "A title is required."),
   platforms: z.array(z.enum(PLATFORMS)).min(1, "Pick at least one platform."),
-  lengthSec: z.union([z.literal(15), z.literal(30), z.literal(45), z.literal(60)]),
+  lengthSec: z.custom<ShortLength>((v) => (SHORT_LENGTHS as readonly number[]).includes(v as number), "Pick a length."),
   generateScript: z.boolean(),
 });
 

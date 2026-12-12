@@ -180,6 +180,8 @@ export const workspace = (r: R, spentMonthUsd: number): Workspace => ({
   dailyBudgetUsd: r.daily_budget_usd,
   monthlyBudgetUsd: r.monthly_budget_usd,
   spentMonthUsd: Math.round(spentMonthUsd * 100) / 100,
+  skills: Array.isArray(r.skills) ? r.skills : [],
+  visualStyle: r.visual_style ?? "",
   about: r.about ?? "",
   language: r.language,
   timezone: r.timezone,

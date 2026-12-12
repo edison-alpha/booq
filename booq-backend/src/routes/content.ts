@@ -2,7 +2,7 @@ import type { AnyElysia } from "elysia";
 import { z } from "zod";
 import type { Analytics, ChannelReport, Range } from "@booq/api-types";
 import { ASSET_KINDS, INBOX_TAGS, PLATFORMS, RANGES } from "@booq/api-types";
-import { claudeReady } from "../lib/ai/claude.ts";
+import { aiReady } from "../lib/ai/claude.ts";
 import { triage } from "../lib/ai/tasks.ts";
 import { conflict, invalid, notFound } from "../lib/errors.ts";
 import { newId, noContent, parse } from "../lib/http.ts";
@@ -39,9 +39,7 @@ async function analytics(workspaceId: string, range: Range): Promise<Analytics> 
   const fmt = new Intl.DateTimeFormat("en", range === "year" ? { month: "short" } : { month: "short", day: "numeric" });
   const viewsSeries = Array.from({ length: buckets }, (_, i) => ({
     label: fmt.format(new Date(Date.now() - (buckets - 1 - i) * step)),
-    Bia: 0,
-    Bay: 0,
-    Lab: 0,
+    views: 0,
   }));
 
   const bySeries = new Map<string, { shorts: number; views: number }>();
@@ -153,7 +151,7 @@ export function contentRoutes(app: AnyElysia) {
           if (dup) continue;
           let tag: (typeof INBOX_TAGS)[number] = "Needs a human";
           let suggested = "";
-          if (claudeReady()) {
+          if (aiReady()) {
             const t = await triage({ workspaceId: a.workspaceId }, { text: m.text, platform: m.platform, brandVoice: ws.brand_voice });
             tag = t.tag;
             suggested = t.suggestedReply;

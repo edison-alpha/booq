@@ -55,7 +55,7 @@ export async function writeScript(c: { workspaceId: string; jobId?: string | nul
       b.notes ? `Notes from the team: ${b.notes}` : "",
       b.references?.length ? `References to follow:\n- ${b.references.join("\n- ")}` : "",
       `Total length: about ${words} spoken words (${b.lengthSec} seconds).`,
-      'Return {"beats":[{"kind":"Hook"|"Beat"|"CTA","text":"..."}]}. First beat is the Hook, last is the CTA, 3 to 6 beats in total.',
+      'Return {"beats":[{"kind":"Hook"|"Beat"|"CTA","text":"..."}]}. First beat is the Hook, last is the CTA, ' + `${Math.max(3, Math.min(14, Math.round(b.lengthSec / 15) + 2))} beats in total, about ${Math.round(words / Math.max(3, Math.min(14, Math.round(b.lengthSec / 15) + 2)))} words each.`,
     ]
       .filter(Boolean)
       .join("\n"),
@@ -120,26 +120,75 @@ export async function planStoryboard(
       p.references?.length ? `References to follow:\n- ${p.references.join("\n- ")}` : "",
       `Script beats:\n${p.beats.map((b, i) => `${i + 1}. [${b.kind}] ${b.text}`).join("\n")}`,
       `Cameras allowed: ${CAMERAS.join(", ")}.`,
-      'Return {"panels":[{"beat":<beat number>,"visual":"...","camera":"...","durationSec":<number>,"overlayText":"" }]}. One or two panels per beat, in order.',
+      'Return {"panels":[{"beat":<beat number>,"visual":"...","camera":"...","durationSec":<number>,"overlayText":"" }]}. Exactly one panel per beat, in order, and describe a concrete picture the viewer sees for that line.',
     ]
       .filter(Boolean)
       .join("\n"),
     schema: PanelsOut,
     maxTokens: 3000,
   });
-  return out.panels.map((x) => {
-    const beat = p.beats[Math.min(x.beat, p.beats.length) - 1]!;
+  // One panel per beat, so every line of the script has a picture and is said exactly once.
+  // Each panel lasts as long as its own line takes to read, instead of the length the model guessed.
+  return p.beats.map((beat, i) => {
+    const x = out.panels.find((y) => y.beat === i + 1);
+    const words = beat.text.split(/\s+/).filter(Boolean).length;
     return {
       id: newId(),
       beat: beat.kind,
       narration: beat.text,
-      visual: x.visual,
-      camera: x.camera,
-      durationMs: Math.round(x.durationSec * 1000),
-      overlayText: x.overlayText,
+      visual: x?.visual ?? beat.text,
+      camera: x?.camera ?? "Medium",
+      durationMs: Math.max(2000, Math.round((words / WORDS_PER_SEC) * 1000)),
+      overlayText: x?.overlayText ?? "",
       locked: false,
     };
   });
+}
+
+export const MOTIONS = ["zoom_in", "zoom_out", "pan_left", "pan_right", "pan_up", "static"] as const;
+const DirectionOut = z.object({
+  shots: z.array(
+    z.object({
+      id: z.string(),
+      motion: z.enum(MOTIONS),
+      transition: z.enum(["fade", "cut"]),
+      textPosition: z.enum(["top", "center", "bottom"]),
+      accent: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    }),
+  ),
+});
+export type Direction = z.infer<typeof DirectionOut>["shots"][number];
+
+/** A plain rotation, used when the model cannot be reached so the video still renders. */
+export const defaultDirection = (id: string, i: number): Direction => ({
+  id,
+  motion: MOTIONS[i % 4]!,
+  transition: "fade",
+  textPosition: "bottom",
+  accent: ["#12203a", "#1d1b3a", "#10302b", "#3a1d24", "#2a2a12"][i % 5]!,
+});
+
+/** The connected model directs the video: camera move, cut, text position and accent colour for every panel, following the workspace style. */
+export async function directPanels(c: { workspaceId: string; jobId?: string | null }, panels: StoryboardPanel[], context: { lengthSec: number }): Promise<Direction[]> {
+  const fallback = panels.map((p, i) => defaultDirection(p.id, i));
+  try {
+    const out = await claudeJson(ctxOf(c, "video.direct"), {
+      system:
+        "You are the director of a short vertical video. For every storyboard panel choose how it moves on screen, so the video has rhythm and fits its mood. Vary the moves, match them to what the panel shows, and use cuts only for sudden beats.",
+      prompt: [
+        `Total length about ${context.lengthSec} seconds.`,
+        ...panels.map((p) => `Panel ${p.id} (${p.beat}, ${(p.durationMs / 1000).toFixed(1)}s, camera ${p.camera}): visual "${p.visual}", narration "${p.narration}", on-screen text "${p.overlayText}"`),
+        `Motions allowed: ${MOTIONS.join(", ")}. transition is "fade" or "cut". textPosition is top, center or bottom. accent is a dark hex colour like #12203a that suits the panel mood.`,
+        'Return {"shots":[{"id":"<panel id>","motion":"...","transition":"...","textPosition":"...","accent":"#rrggbb"}]} with one entry per panel, same ids.',
+      ].join("\n"),
+      schema: DirectionOut,
+      maxTokens: 2500,
+    });
+    const by = new Map(out.shots.map((s) => [s.id, s]));
+    return panels.map((p, i) => by.get(p.id) ?? fallback[i]!);
+  } catch {
+    return fallback;
+  }
 }
 
 export async function replanPanel(

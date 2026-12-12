@@ -7,7 +7,7 @@ export type Usage =
   | { provider: "anthropic"; model: string; tokensIn: number; tokensOut: number }
   | { provider: "elevenlabs"; model: string; chars: number }
   | { provider: "elevenlabs-sfx"; model: string; calls: number }
-  | { provider: "hermes" | "free-tts"; model: string; tokensIn?: number; tokensOut?: number; chars?: number };
+  | { provider: "hermes" | "free-tts"; model: string; tokensIn?: number; tokensOut?: number; chars?: number; costUsd?: number };
 
 /** Cost in USD from units and the prices set in the environment. Unset prices give 0, never a guess. */
 export function costOf(u: Usage): number {
@@ -20,7 +20,7 @@ export function costOf(u: Usage): number {
     case "elevenlabs-sfx":
       return u.calls * e.priceSfxPerCall;
     default:
-      return 0;
+      return u.provider === "hermes" ? (u.costUsd ?? 0) : 0;
   }
 }
 

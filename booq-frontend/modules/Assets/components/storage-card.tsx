@@ -1,12 +1,14 @@
+import type { Asset } from "@/lib/api/types";
 import { Card } from "@/components/card/card";
 import { Icon } from "@/components/icon/icon";
-import { storageParts } from "@/modules/Assets/utils/helpers";
+import { storageParts, sizeMb } from "@/modules/Assets/utils/helpers";
 
-const USED_GB = 62.4;
-const TOTAL_GB = 100;
+const fmt = (mb: number) => (mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`);
 
-export function StorageCard() {
-  const parts = storageParts(USED_GB);
+/** What the library really holds, added up from the asset list. */
+export function StorageCard({ assets }: { assets: Asset[] }) {
+  const parts = storageParts(assets);
+  const total = assets.reduce((n, a) => n + sizeMb(a), 0);
   return (
     <Card className="flex-row items-center gap-4">
       <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-s2">
@@ -19,20 +21,20 @@ export function StorageCard() {
         <div className="flex text-sm">
           <b className="flex-1">Storage</b>
           <span className="text-[13px] text-t3">
-            {USED_GB} GB of {TOTAL_GB} GB
+            {assets.length} {assets.length === 1 ? "file" : "files"} · {fmt(total)}
           </span>
         </div>
         <div className="flex h-2 overflow-hidden rounded-full bg-s3">
-          {parts.map(([label, color, gb]) => (
+          {parts.map(([label, color, mb]) => (
             <i
               key={label}
               title={label}
-              style={{ width: `${gb}%`, background: color }}
+              style={{ width: `${total ? (mb / total) * 100 : 0}%`, background: color }}
             />
           ))}
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-t2">
-          {parts.map(([label, color, gb]) => (
+          {parts.map(([label, color, mb]) => (
             <span
               key={label}
               className="inline-flex items-center gap-1.5"
@@ -41,7 +43,7 @@ export function StorageCard() {
                 className="size-2 rounded-full"
                 style={{ background: color }}
               />
-              {label} {Math.round(gb)} GB
+              {label} {fmt(mb)}
             </span>
           ))}
         </div>

@@ -1,16 +1,17 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { useConnectAccount } from "@/lib/api/hooks";
+import { useConnectGoogle, useSocialSync } from "@/lib/api/connect";
+import { useIntegrations } from "@/lib/api/resources";
 import { PLATFORMS, type Platform } from "@/lib/api/types";
 import { Button } from "@/components/button/button";
 import { Logo } from "@/components/icon/logo";
 import { Modal } from "@/components/modal/modal";
-import { Field } from "@/components/label/field";
-import { TextInput } from "@/components/input/text-input";
 import { OptionCard } from "@/components/button/chip-button";
 
+/** YouTube connects through Google. The other platforms connect through the publishing hub, then show up here. */
 export function ConnectDialog({
   open,
   platform,
@@ -20,27 +21,16 @@ export function ConnectDialog({
   platform: string | null;
   onClose: () => void;
 }) {
-  const connect = useConnectAccount();
-  const [handle, setHandle] = useState("");
-  const [p, setP] = useState<Platform>("TikTok");
+  const router = useRouter();
+  const google = useConnectGoogle();
+  const sync = useSocialSync();
+  const hub = useIntegrations().data?.data.find((i) => i.id === "ayrshare");
+  const [p, setP] = useState<Platform>("YouTube");
   const cur = (
     platform && (PLATFORMS as readonly string[]).includes(platform) ? platform : p
   ) as Platform;
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const h = handle.trim() || `@biastudio.${cur.toLowerCase()}`;
-    connect.mutate(
-      { platform: cur, handle: h.startsWith("@") ? h : `@${h}` },
-      {
-        onSuccess: () => {
-          toast.success(`${cur} is connecting.`);
-          setHandle("");
-          onClose();
-        },
-        onError: (x) => toast.error(x.message),
-      },
-    );
-  };
+  const isYoutube = cur === "YouTube";
+
   return (
     <Modal
       open={open}
@@ -49,21 +39,48 @@ export function ConnectDialog({
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button
-            variant="primary"
-            icon="plug"
-            onClick={submit}
-            disabled={connect.isPending}
-          >
-            Continue to {cur}
-          </Button>
+          {isYoutube ? (
+            <Button
+              variant="primary"
+              icon="plug"
+              disabled={google.isPending}
+              onClick={() => google.mutate("youtube", { onError: (e) => toast.error(e.message) })}
+            >
+              Continue with Google
+            </Button>
+          ) : hub?.enabled ? (
+            <Button
+              variant="primary"
+              icon="refresh"
+              disabled={sync.isPending}
+              onClick={() =>
+                sync.mutate(undefined, {
+                  onSuccess: (r) => {
+                    toast.success(`${r.accounts} linked account(s) found.`);
+                    onClose();
+                  },
+                  onError: (e) => toast.error(e.message),
+                })
+              }
+            >
+              Find my linked accounts
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              icon="plug"
+              onClick={() => {
+                onClose();
+                router.push("/integrations/ayrshare");
+              }}
+            >
+              Set up publishing
+            </Button>
+          )}
         </>
       }
     >
-      <form
-        onSubmit={submit}
-        className="flex flex-col gap-3.5"
-      >
+      <div className="flex flex-col gap-3.5">
         {!platform && (
           <div className="grid grid-cols-3 gap-2">
             {PLATFORMS.map((x) => (
@@ -81,22 +98,14 @@ export function ConnectDialog({
             ))}
           </div>
         )}
-        <Field
-          label="Handle (optional)"
-          htmlFor="cn-handle"
-        >
-          <TextInput
-            id="cn-handle"
-            value={handle}
-            onChange={(e) => setHandle(e.target.value)}
-            placeholder="@biastudio"
-          />
-        </Field>
         <span className="text-xs text-t3">
-          You sign in on {cur}&apos;s own page. booq never sees your password. In mock mode the
-          sign-in is simulated.
+          {isYoutube
+            ? "You sign in on Google's own page and allow booq to upload videos to your channel. booq never sees your password."
+            : hub?.enabled
+              ? `Link ${cur} in your publishing hub account first, then find it here.`
+              : `${cur} publishes through the social publishing hub. Add its API key under Integrations, link ${cur} there, then come back.`}
         </span>
-      </form>
+      </div>
     </Modal>
   );
 }

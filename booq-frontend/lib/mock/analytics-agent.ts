@@ -47,9 +47,7 @@ route("GET", "/analytics", ({ query }) => {
                 i
               ]
             : `M${i + 1}`,
-      Bia: wave(i, 180, 30),
-      Bay: wave(i, 60, 12),
-      Lab: wave(i, 3, 1),
+      views: wave(i, 180, 30),
     })),
     goal: { target: 3_000_000, current: Math.round(2_520_000), daysLeft: 21 },
     funnel: [

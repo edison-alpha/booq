@@ -1,16 +1,19 @@
 "use client";
 
+/** A letter tile from the workspace name, since workspaces have no picture of their own. */
 export function WorkspaceTile({ name, size = 28 }: { name: string; size?: number }) {
-  const cover = name === "Bay Kitchen" ? "cat" : name === "Pet Lab Personal" ? "gecko" : "snake";
-  // eslint-disable-next-line @next/next/no-img-element
   return (
-    <img
-      src={`/media/${cover}.jpg`}
-      alt=""
-      width={size}
-      height={size}
-      className="shrink-0 object-cover"
-      style={{ width: size, height: size, borderRadius: Math.round(size / 4) }}
-    />
+    <span
+      aria-hidden
+      className="grid shrink-0 place-items-center bg-blue font-bold text-white"
+      style={{
+        width: size,
+        height: size,
+        borderRadius: Math.round(size / 4),
+        fontSize: Math.round(size * 0.45),
+      }}
+    >
+      {name.trim().slice(0, 1).toUpperCase() || "?"}
+    </span>
   );
 }

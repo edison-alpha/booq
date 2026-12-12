@@ -1,8 +1,10 @@
+import { installedSkills } from "../lib/hermes.ts";
+import { addDoc, listDocs, pdfText, removeDoc } from "../lib/brand-docs.ts";
 import type { AnyElysia } from "elysia";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { Prefs } from "@booq/api-types";
-import { ROLES } from "@booq/api-types";
+import { DOC_KINDS, ROLES } from "@booq/api-types";
 import { sha256 } from "../lib/auth.ts";
 import { spentThisMonth } from "../lib/ai/budget.ts";
 import { conflict, forbidden, invalid } from "../lib/errors.ts";
@@ -25,6 +27,13 @@ const DEFAULT_PREFS: Prefs = {
   require2fa: false,
 };
 
+async function onlyInstalled(names: string[]) {
+  const have = new Set((await installedSkills()).map((s) => s.name));
+  const bad = names.filter((n) => !have.has(n));
+  if (bad.length) throw invalid(`These skills are not installed: ${bad.join(", ")}. Add them under Integrations, Hermes first.`);
+  return [...new Set(names)];
+}
+
 async function workspaceRow(id: string, userId: string) {
   const [r] = await q(
     `select w.*, (select count(*)::int from shorts s where s.workspace_id = w.id and s.deleted_at is null) as shorts,
@@ -45,6 +54,37 @@ async function memberDto(id: string, workspaceId: string) {
 const namesFor = async (email: string) => (await q<{ name: string }>("select w.name from members m join workspaces w on w.id = m.workspace_id where m.email = $1 order by w.created_at", [email])).map((x) => x.name);
 
 export function workspaceRoutes(app: AnyElysia) {
+  /* ---------- brand library: PRD, brand assets, brand kit (md or pdf) ---------- */
+  app.get("/workspace-docs", guarded(async (_c, a) => ({ data: await listDocs(a.workspaceId) })));
+  app.post(
+    "/workspace-docs",
+    guarded(
+      async ({ body }, a) => {
+        const v = parse(
+          z.object({
+            kind: z.enum(DOC_KINDS),
+            name: z.string().trim().min(1, "Give the document a name.").max(120),
+            format: z.enum(["md", "pdf"]),
+            /** Markdown text, or the PDF as base64. */
+            data: z.string().min(1, "The file is empty.").max(12_000_000),
+          }),
+          body,
+        );
+        const text = v.format === "pdf" ? await pdfText(v.data) : v.data;
+        return { data: await addDoc(a.workspaceId, { kind: v.kind, name: v.name, source: v.format, text }) };
+      },
+      "Editor",
+      "add documents",
+    ),
+  );
+  app.delete(
+    "/workspace-docs/:id",
+    guarded(async ({ params }, a) => {
+      await removeDoc(a.workspaceId, params.id);
+      return noContent();
+    }, "Editor", "remove documents"),
+  );
+
   /* ---------- workspaces ---------- */
   app.get("/workspaces", guarded(async (_c, a) => {
     const ids = await q<{ workspace_id: string }>("select workspace_id from members where user_id = $1", [a.user.id]);
@@ -76,6 +116,8 @@ export function workspaceRoutes(app: AnyElysia) {
     about: z.string().optional(),
     language: z.enum(["Indonesian", "English", "Both"]).optional(),
     timezone: z.string().optional(),
+    skills: z.array(z.string().regex(/^[\w.-]{1,64}$/)).max(12).optional(),
+    visualStyle: z.string().max(1500).optional(),
   });
 
   app.patch(
@@ -89,8 +131,8 @@ export function workspaceRoutes(app: AnyElysia) {
         if (daily > monthly) throw invalid("The daily limit cannot exceed the monthly limit.");
         await q(
           `update workspaces set name = coalesce($2, name), brand_voice = coalesce($3, brand_voice), posting_times = coalesce($4::jsonb, posting_times),
-             daily_budget_usd = $5, monthly_budget_usd = $6, about = coalesce($7, about), language = coalesce($8, language), timezone = coalesce($9, timezone) where id = $1`,
-          [params.id, v.name ?? null, v.brandVoice ?? null, v.postingTimes ? json(v.postingTimes) : null, daily, monthly, v.about ?? null, v.language ?? null, v.timezone ?? null],
+             daily_budget_usd = $5, monthly_budget_usd = $6, about = coalesce($7, about), language = coalesce($8, language), timezone = coalesce($9, timezone), skills = coalesce($10::jsonb, skills), visual_style = coalesce($11, visual_style) where id = $1`,
+          [params.id, v.name ?? null, v.brandVoice ?? null, v.postingTimes ? json(v.postingTimes) : null, daily, monthly, v.about ?? null, v.language ?? null, v.timezone ?? null, v.skills ? json(await onlyInstalled(v.skills)) : null, v.visualStyle ?? null],
         );
         return workspaceRow(params.id, a.user.id);
       },

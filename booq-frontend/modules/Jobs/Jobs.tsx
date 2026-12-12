@@ -40,7 +40,7 @@ export function Jobs() {
     <>
       <PageHead
         title="Jobs"
-        subtitle="Every video, render, caption and publish task in Bia Studio. Open a job to see each step or ask for a revision."
+        subtitle="Every video, render, caption and publish task in this workspace. Open a job to see each step or ask for a revision."
         actions={
           <div className="flex flex-wrap items-center justify-end gap-2.5">
             <Segmented

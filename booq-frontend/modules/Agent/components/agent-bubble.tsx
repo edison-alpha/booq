@@ -69,7 +69,16 @@ export function AgentBubble({ m, onAdd }: { m: AgentMessage; onAdd: (i: number |
                 className="flex items-center gap-2 py-1 text-[13px]"
               >
                 <Chip tone="blue">{x.series}</Chip>
-                <span className="flex-1 truncate">{x.title}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{x.title}</span>
+                  {x.notes && <span className="line-clamp-2 text-xs text-t3">{x.notes}</span>}
+                  {x.assetIds && x.assetIds.length > 0 && (
+                    <span className="text-xs text-t3">
+                      {x.assetIds.length} reference {x.assetIds.length > 1 ? "pictures" : "picture"}{" "}
+                      attached
+                    </span>
+                  )}
+                </span>
                 {x.added ? (
                   <span className="flex items-center gap-1 text-xs text-t3">
                     <Icon

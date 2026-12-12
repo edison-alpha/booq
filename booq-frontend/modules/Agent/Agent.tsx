@@ -3,8 +3,9 @@
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { useAgent, useAgentMutations, useMe, useShorts } from "@/lib/api/hooks";
+import { useAgent, useAgentModels, useAgentMutations, useMe, useShorts } from "@/lib/api/hooks";
 import { useUi } from "@/lib/stores/ui-store";
 import { IconButton } from "@/components/button/button";
 import { Icon, OutlineIcon } from "@/components/icon/icon";
@@ -15,20 +16,26 @@ import { MODES, STARTERS } from "@/modules/Agent/utils/constant";
 import { greet } from "@/modules/Agent/utils/helpers";
 import { AgentBubble } from "@/modules/Agent/components/agent-bubble";
 import { Thinking } from "@/modules/Agent/components/thinking";
-import { ModelPicker } from "@/modules/Agent/components/model-picker";
+import { ModelPicker, modelKey } from "@/modules/Agent/components/model-picker";
 import { Side } from "@/modules/Agent/components/side";
+import { MAX_IMAGES, toAttachment, type Attachment } from "@/modules/Agent/utils/image";
 
 export function AgentView() {
   const q = useAgent();
   const me = useMe();
   const shorts = useShorts();
   const { send, addIdeas, clear } = useAgentMutations();
-  const { workspace, setMobileNav, openModal } = useUi();
+  const { workspace, setMobileNav } = useUi();
+  const router = useRouter();
   const [text, setText] = useState("");
+  const [files, setFiles] = useState<Attachment[]>([]);
+  const picker = useRef<HTMLInputElement>(null);
   const [panel, setPanel] = useState(false);
   const [mode, setMode] = useState<(typeof MODES)[number]>("Auto");
-  const [model, setModel] = useState<string>("Claude Opus");
-  const [effort, setEffort] = useState("Medium");
+  const models = useAgentModels();
+  const [modelKeySel, setModelKeySel] = useState<string | null>(null);
+  const chosen =
+    models.data?.models.find((m) => modelKey(m) === modelKeySel) ?? models.data?.models[0];
   const [thinking, setThinking] = useState<{ text: string; t0: number } | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -61,19 +68,40 @@ export function AgentView() {
   const title = first ? (first.length > 42 ? `${first.slice(0, 40).trim()}…` : first) : "New chat";
   const name = me.data?.name.split(" ")[0] ?? "";
 
+  const addFiles = async (list: FileList | null) => {
+    const picked = Array.from(list ?? []).slice(0, MAX_IMAGES - files.length);
+    if ((list?.length ?? 0) > picked.length) toast(`You can attach up to ${MAX_IMAGES} images.`);
+    for (const f of picked) {
+      try {
+        const a = await toAttachment(f);
+        setFiles((cur) => (cur.length < MAX_IMAGES ? [...cur, a] : cur));
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "That image could not be added.");
+      }
+    }
+    if (picker.current) picker.current.value = "";
+  };
   const ask = (t: string) => {
     const v = t.trim();
     if (!v || thinking) return;
+    const images = files.map((f) => ({ mime: f.mime, data: f.data }));
+    setFiles([]);
     setText("");
     const t0 = Date.now();
     setThinking({ text: v, t0 });
-    // Mock replies are instant, so hold them briefly to show the thinking row.
-    setTimeout(() => {
-      send.mutate(v, {
+    send.mutate(
+      {
+        text: v,
+        provider: chosen?.provider,
+        model:
+          chosen?.provider === "claude" || chosen?.id.startsWith("cli:") ? chosen.id : undefined,
+        images: images.length ? images : undefined,
+      },
+      {
         onError: (e) => toast.error(e.message),
         onSettled: () => setThinking(null),
-      });
-    }, 900);
+      },
+    );
   };
   const newChat = () => {
     if (messages.length === 0) return toast("You are already in a new chat");
@@ -197,6 +225,12 @@ export function AgentView() {
                       {m.role === "user" ? (
                         <p className="max-w-[80%] rounded-[18px] bg-s2 px-4 py-2.5 text-[15px]">
                           {m.text}
+                          {m.attachments && m.attachments.length > 0 && (
+                            <span className="mt-1 block text-xs text-t3">
+                              {m.attachments.length} {m.attachments.length > 1 ? "images" : "image"}{" "}
+                              attached
+                            </span>
+                          )}
                         </p>
                       ) : (
                         <AgentBubble
@@ -266,6 +300,34 @@ export function AgentView() {
                 ask(text);
               }}
             >
+              {files.length > 0 && (
+                <ul className="flex flex-wrap gap-2 px-3.5 pt-3">
+                  {files.map((f) => (
+                    <li
+                      key={f.id}
+                      className="relative"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={f.preview}
+                        alt={f.name}
+                        className="size-14 rounded-lg object-cover"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Remove ${f.name}`}
+                        onClick={() => setFiles((cur) => cur.filter((x) => x.id !== f.id))}
+                        className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-s4 outline-none hover:bg-red focus-visible:ring-2 focus-visible:ring-blue2"
+                      >
+                        <Icon
+                          name="close"
+                          size={11}
+                        />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <label
                 htmlFor="agent-input"
                 className="sr-only"
@@ -288,18 +350,57 @@ export function AgentView() {
                 className="block max-h-[200px] min-h-[52px] w-full resize-none bg-transparent px-[18px] pb-1.5 pt-4 text-[15px] outline-none placeholder:text-t3"
               />
               <div className="flex items-center gap-2 px-2.5 pb-2.5 pt-1.5">
-                <button
-                  type="button"
-                  aria-label="Connectors"
-                  title="Connectors"
-                  onClick={() => openModal("connectors")}
-                  className="grid size-[34px] shrink-0 place-items-center rounded-full bg-s3 outline-none hover:bg-s4 focus-visible:ring-2 focus-visible:ring-blue2"
-                >
-                  <Icon
-                    name="plus"
-                    size={18}
-                  />
-                </button>
+                <input
+                  ref={picker}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  multiple
+                  hidden
+                  tabIndex={-1}
+                  onChange={(e) => void addFiles(e.target.files)}
+                />
+                <Dropdown.Root>
+                  <Dropdown.Trigger
+                    aria-label="Add to message"
+                    title="Add to message"
+                    className="grid size-[34px] shrink-0 place-items-center rounded-full bg-s3 outline-none hover:bg-s4 focus-visible:ring-2 focus-visible:ring-blue2"
+                  >
+                    <Icon
+                      name="plus"
+                      size={18}
+                    />
+                  </Dropdown.Trigger>
+                  <Dropdown.Portal>
+                    <Dropdown.Content
+                      side="top"
+                      align="start"
+                      sideOffset={8}
+                      className="z-[170] dd"
+                    >
+                      <Dropdown.Item
+                        onSelect={() => picker.current?.click()}
+                        disabled={files.length >= MAX_IMAGES}
+                        className="mi"
+                      >
+                        <Icon
+                          name="image"
+                          size={15}
+                        />
+                        <span className="flex-1">Attach images</span>
+                      </Dropdown.Item>
+                      <Dropdown.Item
+                        onSelect={() => router.push("/integrations")}
+                        className="mi"
+                      >
+                        <Icon
+                          name="plug"
+                          size={15}
+                        />
+                        <span className="flex-1">Connectors</span>
+                      </Dropdown.Item>
+                    </Dropdown.Content>
+                  </Dropdown.Portal>
+                </Dropdown.Root>
                 <Dropdown.Root>
                   <Dropdown.Trigger
                     className="inline-flex h-[34px] items-center gap-1.5 rounded-[17px] px-2.5 text-[13px] outline-none hover:bg-s3 focus-visible:ring-2 focus-visible:ring-blue2"
@@ -339,22 +440,12 @@ export function AgentView() {
                 </Dropdown.Root>
                 <span className="flex-1" />
                 <ModelPicker
-                  model={model}
-                  effort={effort}
-                  onModel={setModel}
-                  onEffort={setEffort}
+                  models={models.data?.models ?? []}
+                  note={models.data?.note ?? models.error?.message ?? null}
+                  value={modelKeySel}
+                  loading={models.isPending}
+                  onChange={setModelKeySel}
                 />
-                <button
-                  type="button"
-                  aria-label="Voice input"
-                  onClick={() => toast("Voice input is not available in this demo")}
-                  className="grid size-[34px] shrink-0 place-items-center rounded-full border border-s4 text-t2 outline-none hover:bg-s3 hover:text-t1 focus-visible:ring-2 focus-visible:ring-blue2"
-                >
-                  <OutlineIcon
-                    name="mic"
-                    size={18}
-                  />
-                </button>
                 <button
                   type="submit"
                   aria-label="Send"
@@ -368,9 +459,6 @@ export function AgentView() {
                 </button>
               </div>
             </form>
-            <p className="mt-1.5 text-center text-xs text-t3">
-              Replies in mock mode come from sample data, not from Claude yet.
-            </p>
           </div>
         </div>
       </div>

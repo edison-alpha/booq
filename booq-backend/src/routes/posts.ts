@@ -1,3 +1,4 @@
+import { withAi } from "../lib/ai/choice.ts";
 import type { AnyElysia } from "elysia";
 import { z } from "zod";
 import { PLATFORMS, POST_STATUSES } from "@booq/api-types";
@@ -5,6 +6,9 @@ import { conflict, invalid } from "../lib/errors.ts";
 import { newId, noContent, parse } from "../lib/http.ts";
 import { writeCaption } from "../lib/ai/tasks.ts";
 import { post as postDto, account as accountDto } from "../lib/map.ts";
+import { env } from "../lib/env.ts";
+import { syncSocialAccounts } from "../lib/publish.ts";
+import { dropCalendarEvent } from "../lib/google.ts";
 import { guarded, one, ownShort, q, workspaceOf } from "./kit.ts";
 
 const ownPost = (id: string, workspaceId: string) => one("select * from posts where id = $1 and workspace_id = $2", [id, workspaceId], "Post");
@@ -146,6 +150,7 @@ export function postsRoutes(app: AnyElysia) {
       async ({ params }, a) => {
         const p = await ownPost(params.id, a.workspaceId);
         if (p.status === "published") throw conflict("post.immutable", "Published posts cannot be deleted.");
+        await dropCalendarEvent(a.workspaceId, (p.gcal_event_id as string | null) ?? null);
         await q("delete from posts where id = $1", [p.id]);
         return noContent();
       },
@@ -162,6 +167,7 @@ export function postsRoutes(app: AnyElysia) {
     "/accounts",
     guarded(
       async ({ body }, a) => {
+        if (env().production) throw conflict("account.use_connect", "Accounts are added by connecting them: YouTube with Google, the others through the publishing hub in Integrations.");
         const v = parse(z.object({ platform: z.enum(PLATFORMS), handle: z.string().trim().min(1, "A handle is required.") }), body);
         const [dup] = await q("select 1 from accounts where workspace_id = $1 and platform = $2 and handle = $3", [a.workspaceId, v.platform, v.handle]);
         if (dup) throw conflict("account.duplicate", "This account is already connected.");
@@ -179,7 +185,10 @@ export function postsRoutes(app: AnyElysia) {
     guarded(
       async ({ params }, a) => {
         const acc = await ownAccount(params.id, a.workspaceId);
-        await q("update accounts set status = 'Connected', last_sync_at = now() where id = $1", [acc.id]);
+        if (acc.credential_ref === "google") throw conflict("account.use_connect", "Reconnect this channel with Google from Integrations, YouTube.");
+        if (acc.credential_ref === "ayrshare") await syncSocialAccounts(a.workspaceId);
+        else if (env().production) throw conflict("account.use_connect", "Connect this account again from Integrations.");
+        else await q("update accounts set status = 'Connected', last_sync_at = now() where id = $1", [acc.id]);
         return accountDto(await ownAccount(acc.id as string, a.workspaceId));
       },
       "Admin",
@@ -205,9 +214,9 @@ export function postsRoutes(app: AnyElysia) {
     "/ai/caption",
     guarded(
       async ({ body }, a) => {
-        const v = parse(z.object({ title: z.string().trim().min(1), platform: z.enum(PLATFORMS), series: z.string().nullish() }), body);
+        const v = parse(z.object({ title: z.string().trim().min(1), platform: z.enum(PLATFORMS), series: z.string().nullish(), ai: z.string().optional() }), body);
         const ws = await workspaceOf(a.workspaceId);
-        const caption = await writeCaption({ workspaceId: a.workspaceId }, { title: v.title, platform: v.platform, series: v.series, brandVoice: ws.brand_voice, language: ws.language });
+        const caption = await withAi(v.ai, () => writeCaption({ workspaceId: a.workspaceId }, { title: v.title, platform: v.platform, series: v.series, brandVoice: ws.brand_voice, language: ws.language }));
         return { caption };
       },
       "Editor",

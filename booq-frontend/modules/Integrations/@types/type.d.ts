@@ -9,5 +9,5 @@ export type Item = {
   social?: boolean;
   accountId?: string;
   note?: string;
-  connect?: "api_key" | "service_url" | "hermes" | "none";
+  connect?: "api_key" | "service_url" | "hermes" | "google" | "none";
 };

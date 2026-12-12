@@ -9,10 +9,8 @@ export type ModalKey =
   | "newjob"
   | "palette"
   | "ask"
-  | "connectors"
   | "upload"
   | "connect"
-  | "mcp"
   | "newworkspace"
   | "invite";
 
@@ -21,8 +19,14 @@ interface UiState {
   collapsed: boolean;
   mobileNav: boolean;
   workspace: string;
+  /** Resolved from the real workspace list; sent to the API as x-workspace. */
+  workspaceId: string | null;
+  setWorkspaceId: (id: string | null) => void;
   modal: ModalKey | null;
   modalArg: string | null;
+  /** The model chosen for writing tasks, as `provider:id`. Null means the first one available. */
+  aiModel: string | null;
+  setAiModel: (k: string | null) => void;
   setTheme: (t: Theme) => void;
   toggleCollapsed: () => void;
   setMobileNav: (open: boolean) => void;
@@ -37,9 +41,13 @@ export const useUi = create<UiState>()(
       theme: "dark",
       collapsed: false,
       mobileNav: false,
-      workspace: "Bia Studio",
+      workspace: "",
+      workspaceId: null,
+      setWorkspaceId: (workspaceId) => set({ workspaceId }),
       modal: null,
       modalArg: null,
+      aiModel: null,
+      setAiModel: (aiModel) => set({ aiModel }),
       setTheme: (theme) => set({ theme }),
       toggleCollapsed: () => set((s) => ({ collapsed: !s.collapsed })),
       setMobileNav: (mobileNav) => set({ mobileNav }),
@@ -49,7 +57,7 @@ export const useUi = create<UiState>()(
     }),
     {
       name: "booq.ui",
-      partialize: (s) => ({ theme: s.theme, collapsed: s.collapsed, workspace: s.workspace }),
+      partialize: (s) => ({ theme: s.theme, collapsed: s.collapsed, workspace: s.workspace, aiModel: s.aiModel }),
       skipHydration: true,
     },
   ),

@@ -1,9 +1,10 @@
 import type { AnyElysia } from "elysia";
 import { z } from "zod";
-import { PLATFORMS, STAGES, type ShortDetail, type Stage } from "@booq/api-types";
+import { PLATFORMS, SHORT_LENGTHS, STAGES, type ShortDetail, type ShortLength, type Stage } from "@booq/api-types";
+import { withAi } from "../lib/ai/choice.ts";
 import { rewriteBeat, timed, writeScript } from "../lib/ai/tasks.ts";
 import { conflict, invalid } from "../lib/errors.ts";
-import { clampLimit, iso, newId, offsetOf, pageOf, parse } from "../lib/http.ts";
+import { clampLimit, iso, newId, noContent, offsetOf, pageOf, parse } from "../lib/http.ts";
 import { enqueue } from "../lib/jobs.ts";
 import * as map from "../lib/map.ts";
 import { guarded, json, nextDisplay, one, ownShort, q, workspaceOf } from "./kit.ts";
@@ -23,7 +24,7 @@ const Create = z.object({
   series: z.string().nullish(),
   stage: z.enum(STAGES).optional(),
   platforms: z.array(z.enum(PLATFORMS)).default([]),
-  lengthSec: z.union([z.literal(15), z.literal(30), z.literal(45), z.literal(60)]),
+  lengthSec: z.number().refine((n): n is ShortLength => (SHORT_LENGTHS as readonly number[]).includes(n), "Pick one of the listed lengths."),
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
   generateScript: z.boolean().optional(),
 });
@@ -87,14 +88,20 @@ async function detail(id: string, workspaceId: string): Promise<ShortDetail> {
 }
 
 /** A bare idea card, used by the agent when the user adds one of its suggestions. */
-export async function createIdea(workspaceId: string, userId: string, idea: { title: string; series: string | null }) {
+export async function createIdea(workspaceId: string, userId: string, idea: { title: string; series: string | null; notes?: string; assetIds?: string[] }) {
   const id = newId();
   const display = await nextDisplay(workspaceId, "short");
   await q(
     `insert into shorts (id, workspace_id, display_id, title, series, stage, platforms, length_sec, tag, notes, created_by)
-     values ($1,$2,$3,$4,$5,'Ideas','["TikTok"]'::jsonb,45,'Agent idea','Idea from the agent.',$6)`,
-    [id, workspaceId, display, idea.title, idea.series, userId],
+     values ($1,$2,$3,$4,$5,'Ideas','["TikTok"]'::jsonb,45,'Agent idea',$7,$6)`,
+    [id, workspaceId, display, idea.title, idea.series, userId, idea.notes?.trim() || "Idea from the agent."],
   );
+  for (const [i, assetId] of (idea.assetIds ?? []).entries()) {
+    const [asset] = await q("select id from assets where id = $1 and workspace_id = $2", [assetId, workspaceId]);
+    if (!asset) continue;
+    await q("insert into asset_usages (asset_id, short_id, role) values ($1,$2,'reference') on conflict do nothing", [assetId, id]);
+    await q("insert into short_references (id, short_id, kind, title, url, asset_id, note) values ($1,$2,'asset',$3,null,$4,'Attached in the Agent chat.')", [newId(), id, `Reference picture ${i + 1}`, assetId]);
+  }
   return id;
 }
 
@@ -133,6 +140,22 @@ export function shortsRoutes(app: AnyElysia) {
       const r = await one(`select ${map.SHORT_COLS} from shorts s where s.id = $1`, [id], "Short");
       return map.short(r);
     }, "Editor", "create shorts"),
+  );
+
+  /** Removes a short from the pipeline. Its files stay in Assets. A short with a job still running cannot be removed. */
+  app.delete(
+    "/shorts/:id",
+    guarded(
+      async ({ params }, a) => {
+        const s = await ownShort(params.id, a.workspaceId);
+        const [busy] = await q("select 1 from jobs where short_id = $1 and status in ('queued','running') limit 1", [s.id]);
+        if (busy) throw conflict("short.busy", "A job is still running for this short. Cancel it first, then delete the short.");
+        await q("update shorts set deleted_at = now() where id = $1", [s.id]);
+        return noContent();
+      },
+      "Editor",
+      "delete shorts",
+    ),
   );
 
   app.patch(
@@ -196,15 +219,17 @@ export function shortsRoutes(app: AnyElysia) {
     "/shorts/:id/script/generate",
     guarded(async ({ params, body }, a) => {
       const s = await ownShort(params.id, a.workspaceId);
-      const v = parse(z.object({ topic: z.string().optional(), tone: z.string().optional(), notes: z.string().optional() }), body);
+      const v = parse(z.object({ topic: z.string().optional(), tone: z.string().optional(), notes: z.string().optional(), lengthSec: Create.shape.lengthSec.optional(), ai: z.string().optional() }), body);
       const ws = await workspaceOf(a.workspaceId);
+      const lengthSec = v.lengthSec ?? s.length_sec;
+      if (lengthSec !== s.length_sec) await q("update shorts set length_sec = $1 where id = $2", [lengthSec, s.id]);
       const refs = await q<{ title: string; note: string }>("select title, note from short_references where short_id = $1", [s.id]);
-      const beats = await writeScript(
+      const beats = await withAi(v.ai, () => writeScript(
         { workspaceId: a.workspaceId },
         {
           topic: v.topic?.trim() || s.title,
           series: s.series,
-          lengthSec: s.length_sec,
+          lengthSec,
           tone: v.tone,
           brandVoice: ws.brand_voice,
           language: ws.language,
@@ -212,7 +237,7 @@ export function shortsRoutes(app: AnyElysia) {
           notes: [s.notes, v.notes].filter(Boolean).join("\n"),
           references: refs.map((r) => (r.note ? `${r.title}: ${r.note}` : r.title)),
         },
-      );
+      ));
       return saveScript(s.id, beats, "Claude");
     }, "Editor", "write scripts"),
   );
@@ -221,10 +246,10 @@ export function shortsRoutes(app: AnyElysia) {
     "/shorts/:id/script/rewrite",
     guarded(async ({ params, body }, a) => {
       await ownShort(params.id, a.workspaceId);
-      const v = parse(z.object({ index: z.number().int().min(0), instruction: z.string().trim().min(1, "Describe what should change.") }), body);
+      const v = parse(z.object({ index: z.number().int().min(0), instruction: z.string().trim().min(1, "Describe what should change."), ai: z.string().optional() }), body);
       const cur = await latestScript(params.id);
       if (!cur || v.index >= cur.beats.length) throw invalid("Beat not found.");
-      const beats = await rewriteBeat({ workspaceId: a.workspaceId }, cur.beats, v.index, v.instruction);
+      const beats = await withAi(v.ai, () => rewriteBeat({ workspaceId: a.workspaceId }, cur.beats, v.index, v.instruction));
       return saveScript(params.id, beats, "Claude");
     }, "Editor", "rewrite scripts"),
   );

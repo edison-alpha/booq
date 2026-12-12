@@ -2,6 +2,8 @@
 
 import type { Prefs, Workspace } from "@/lib/api/types";
 import { Card } from "@/components/card/card";
+import { BrandLibrary } from "@/components/skills/brand-library";
+import { WorkspaceSkills } from "@/components/skills/workspace-skills";
 import { Select } from "@/components/select/select";
 import { SectionHead } from "@/components/layout/section-head";
 import type { SectionId } from "@/modules/Settings/@types/type";
@@ -84,21 +86,40 @@ export function Body({
       );
     case "voice":
       return (
-        <Card>
-          <SectionHead
-            title="Brand voice"
-            subtitle="Claude uses this for scripts, captions and replies"
-          />
-          <textarea
-            aria-label="Brand voice"
-            rows={6}
-            value={w.brandVoice}
-            onChange={(e) => set("brandVoice", e.target.value)}
-            className="w-full resize-y rounded-xl bg-s2 px-3.5 py-3 text-sm leading-relaxed outline-none placeholder:text-t3 focus-visible:ring-2 focus-visible:ring-blue2"
-            placeholder="Calm expert, a little funny. Short sentences."
-          />
-          <span className="text-xs text-t3">{w.brandVoice.length} characters</span>
-        </Card>
+        <>
+          <Card>
+            <SectionHead
+              title="Style of this workspace"
+              subtitle="Every script, storyboard, caption and Agent reply in this workspace follows it"
+            />
+            <textarea
+              aria-label="Style guide"
+              rows={6}
+              value={w.brandVoice}
+              onChange={(e) => set("brandVoice", e.target.value)}
+              className="w-full resize-y rounded-xl bg-s2 px-3.5 py-3 text-sm leading-relaxed outline-none placeholder:text-t3 focus-visible:ring-2 focus-visible:ring-blue2"
+              placeholder="Who this is for, how it sounds, how it looks. For example: calm expert, a little funny, short sentences, warm colours, no clickbait."
+            />
+            <span className="text-xs text-t3">{w.brandVoice.length} characters</span>
+          </Card>
+          <Card>
+            <SectionHead
+              title="Visual style"
+              subtitle="How pictures and video look: used for storyboards, picture prompts and the video director"
+            />
+            <textarea
+              aria-label="Visual style"
+              rows={4}
+              value={w.visualStyle}
+              onChange={(e) => set("visualStyle", e.target.value)}
+              className="w-full resize-y rounded-xl bg-s2 px-3.5 py-3 text-sm leading-relaxed outline-none placeholder:text-t3 focus-visible:ring-2 focus-visible:ring-blue2"
+              placeholder="For example: flat illustration, one recurring cartoon host with a red scarf, warm colours, no photorealistic faces, no text inside pictures."
+            />
+            <span className="text-xs text-t3">{w.visualStyle.length} / 1500 characters</span>
+          </Card>
+          <BrandLibrary />
+          <WorkspaceSkills w={w} />
+        </>
       );
     case "posting":
       return (

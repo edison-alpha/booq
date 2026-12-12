@@ -1,11 +1,12 @@
 "use client";
 
 import { toast } from "sonner";
+import { downloadAssets } from "@/lib/api/connect";
 import { Button, IconButton } from "@/components/button/button";
 
-type Props = { count: number; onDelete: () => void; onClear: () => void };
+type Props = { ids: string[]; count: number; onDelete: () => void; onClear: () => void };
 
-export function SelectionBar({ count, onDelete, onClear }: Props) {
+export function SelectionBar({ ids, count, onDelete, onClear }: Props) {
   return (
     <div
       role="toolbar"
@@ -16,7 +17,7 @@ export function SelectionBar({ count, onDelete, onClear }: Props) {
       <Button
         size="sm"
         icon="download"
-        onClick={() => toast("Download started (simulated).")}
+        onClick={() => downloadAssets(ids).catch((e: Error) => toast.error(e.message))}
       >
         Download
       </Button>

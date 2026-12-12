@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useUpdateAsset } from "@/lib/api/resources";
 import type { Asset } from "@/lib/api/types";
+import { useUi } from "@/lib/stores/ui-store";
 import { Card } from "@/components/card/card";
 import { InputField } from "@/components/input/input-field";
 import { KV } from "@/components/layout/kv";
@@ -12,6 +13,7 @@ import { FOLDERS } from "@/modules/Assets/utils/constant";
 
 export function AssetDetailsCard({ asset }: { asset: Asset }) {
   const update = useUpdateAsset();
+  const workspace = useUi((u) => u.workspace);
   const [draft, setDraft] = useState<string | null>(null);
 
   const saveName = () => {
@@ -29,7 +31,7 @@ export function AssetDetailsCard({ asset }: { asset: Asset }) {
       <KV label="Size">{asset.size}</KV>
       <KV label="Length">{asset.duration ?? "n/a"}</KV>
       <KV label="Source">{asset.meta || "Uploaded"}</KV>
-      <KV label="Workspace">Bia Studio</KV>
+      <KV label="Workspace">{workspace}</KV>
       <KV label="Folder">
         <Select
           label="Folder"

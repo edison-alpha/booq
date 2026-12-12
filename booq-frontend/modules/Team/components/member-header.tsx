@@ -52,9 +52,9 @@ export function MemberHeader({ m }: { m: Member }) {
             <Button
               size="sm"
               icon="send"
-              onClick={() => toast.success("Invite sent again. No email in mock mode.")}
+              onClick={() => void navigator.clipboard.writeText(`${window.location.origin}/signin`).then(() => toast.success("Sign-in link copied. Send it to them."))}
             >
-              Resend invite
+              Copy sign-in link
             </Button>
           )}
           <Button

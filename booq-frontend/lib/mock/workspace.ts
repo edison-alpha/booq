@@ -469,6 +469,8 @@ seed(() => ({
       dailyBudgetUsd: 5,
       monthlyBudgetUsd: 100,
       spentMonthUsd: 41.8,
+      skills: [],
+      visualStyle: "",
     },
     {
       id: "W-2",
@@ -481,6 +483,8 @@ seed(() => ({
       dailyBudgetUsd: 3,
       monthlyBudgetUsd: 50,
       spentMonthUsd: 12.4,
+      skills: [],
+      visualStyle: "",
     },
     {
       id: "W-3",
@@ -493,6 +497,8 @@ seed(() => ({
       dailyBudgetUsd: 1,
       monthlyBudgetUsd: 10,
       spentMonthUsd: 0.6,
+      skills: [],
+      visualStyle: "",
     },
   ] satisfies Workspace[],
   apiKeys: [
@@ -634,7 +640,11 @@ route("GET", "/channels/:id", ({ params }) => {
         views: "1.2M",
         hook: "Open on the cat face, 1 second with no text",
       },
-      { title: "5 signs your cat loves you", views: "860K", hook: "A number in the first sentence" },
+      {
+        title: "5 signs your cat loves you",
+        views: "860K",
+        hook: "A number in the first sentence",
+      },
       { title: "Why cats knead", views: "640K", hook: "A question answered at second 8" },
     ],
     patterns: [
@@ -772,6 +782,8 @@ route("POST", "/workspaces", ({ body }) => {
     dailyBudgetUsd: 2,
     monthlyBudgetUsd: 30,
     spentMonthUsd: 0,
+    skills: [],
+    visualStyle: "",
   };
   col<Workspace>("workspaces").push(w);
   return w;

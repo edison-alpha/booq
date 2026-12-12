@@ -5,7 +5,6 @@ import { useUi } from "@/lib/stores/ui-store";
 import { NewShortDialog } from "@/modules/Pipeline/components/new-short-dialog";
 import { Modals } from "@/modules/Shell/components/modals";
 import { AskBar } from "@/modules/Shell/components/ask-bar";
-import { ConnectorsModal } from "@/modules/Shell/components/connectors-modal";
 import { NewJobDialog } from "@/modules/Shell/components/new-job-dialog";
 import { Palette } from "@/modules/Shell/components/palette";
 
@@ -39,7 +38,6 @@ export function GlobalOverlays() {
         onClose={closeModal}
       />
       <Modals />
-      <ConnectorsModal />
     </>
   );
 }

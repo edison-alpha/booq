@@ -6,6 +6,7 @@ import { env } from "./env.ts";
 import { AppError, forbidden, unauthorized } from "./errors.ts";
 import { newId } from "./http.ts";
 import { log } from "./log.ts";
+import { LINK_PREFIX, finishLink } from "./google.ts";
 
 export const SESSION_COOKIE = "booq_session";
 const STATE_COOKIE = "booq_oauth";
@@ -48,15 +49,20 @@ function cookie(name: string, value: string, maxAgeSec: number) {
 
 export const clearedSession = () => cookie(SESSION_COOKIE, "", 0);
 
-export async function sessionCookie(userId: string) {
-  const token = await new SignJWT({})
+const sessionToken = (userId: string) =>
+  new SignJWT({})
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
     .setIssuedAt()
     .setExpirationTime(`${SESSION_DAYS}d`)
     .sign(secret());
-  return cookie(SESSION_COOKIE, token, SESSION_DAYS * 86400);
+
+export async function sessionCookie(userId: string) {
+  return cookie(SESSION_COOKIE, await sessionToken(userId), SESSION_DAYS * 86400);
 }
+
+/** Browsers on localhost treat the API as a third party and may drop its cookie, so local dev also gets the token in the URL fragment. */
+const isLocal = (origin: string) => /^https?:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(origin);
 
 /* ---------- who is calling ---------- */
 
@@ -71,7 +77,8 @@ async function profile(userId: string): Promise<Me | undefined> {
 }
 
 async function sessionAuth(request: Request): Promise<Auth | null> {
-  const token = readCookie(request, SESSION_COOKIE);
+  const bearer = request.headers.get("authorization");
+  const token = bearer?.startsWith("Bearer ") && !bearer.startsWith("Bearer booq_") ? bearer.slice(7) : readCookie(request, SESSION_COOKIE);
   if (!token) return null;
   let sub: string | undefined;
   try {
@@ -174,10 +181,33 @@ export function googleStart(request?: Request): Response {
   return redirect(url.toString(), [cookie(STATE_COOKIE, `${state}|${verifier}|${back}`, 600)]);
 }
 
+/** Returns from linking YouTube or Calendar. The signed state says who started it and where to send them back. */
+async function linkCallback(url: URL, signed: string): Promise<Response> {
+  let back = env().appOrigin;
+  try {
+    const part = signed.split(".")[1];
+    const b = part && (JSON.parse(Buffer.from(part, "base64url").toString()) as { back?: string }).back;
+    if (b && env().appOrigins.includes(b)) back = b;
+  } catch {
+    /* an unreadable state falls back to the default origin below */
+  }
+  if (url.searchParams.get("error")) return fail("Google access was canceled.", back);
+  try {
+    const to = await finishLink(url.searchParams.get("code") ?? "", signed);
+    return redirect(to);
+  } catch (e) {
+    const msg = e instanceof AppError ? e.message : "Could not connect Google. Try again.";
+    if (!(e instanceof AppError)) log("auth.link_failed", { error: (e as Error).message }, "error");
+    return redirect(`${back}/accounts?error=${encodeURIComponent(msg)}`);
+  }
+}
+
 type GoogleClaims = { sub: string; email: string; email_verified?: boolean; name?: string; picture?: string };
 
 export async function googleCallback(request: Request): Promise<Response> {
   const url = new URL(request.url);
+  const rawState = url.searchParams.get("state") ?? "";
+  if (rawState.startsWith(LINK_PREFIX)) return linkCallback(url, rawState.slice(LINK_PREFIX.length));
   const saved = readCookie(request, STATE_COOKIE)?.split("|");
   const back = saved?.[2] && env().appOrigins.includes(saved[2]) ? saved[2] : env().appOrigin;
   const clear = cookie(STATE_COOKIE, "", 0);
@@ -207,7 +237,8 @@ export async function googleCallback(request: Request): Promise<Response> {
     const claims = payload as unknown as GoogleClaims;
     if (!claims.email || claims.email_verified === false) return fail("The Google email is not verified.", back);
     const user = await signIn(claims);
-    return redirect(back, [await sessionCookie(user), clear]);
+    const to = isLocal(back) ? `${back}/auth/complete#t=${await sessionToken(user)}` : back;
+    return redirect(to, [await sessionCookie(user), clear]);
   } catch (e) {
     if (e instanceof AppError) return redirect(`${back}/signin?error=${encodeURIComponent(e.message)}`, [clear]);
     log("auth.google_failed", { error: (e as Error).message }, "error");

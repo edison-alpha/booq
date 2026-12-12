@@ -26,9 +26,9 @@ export function MemberMenu({ m }: { m: Member }) {
         { icon: "eye", label: "View profile", onSelect: () => router.push(`/team/${m.id}`) },
         {
           icon: "send",
-          label: "Resend invite",
+          label: "Copy sign-in link",
           hidden: m.twoFactor !== "pending",
-          onSelect: () => toast.success(`Invite sent again to ${m.email}. No email in mock mode.`),
+          onSelect: () => void navigator.clipboard.writeText(`${window.location.origin}/signin`).then(() => toast.success("Sign-in link copied. Send it to them.")),
         },
         {
           icon: "trash",

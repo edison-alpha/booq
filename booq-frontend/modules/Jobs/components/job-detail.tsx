@@ -1,5 +1,7 @@
 "use client";
 
+import { useUi } from "@/lib/stores/ui-store";
+
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import Link from "next/link";
 import { motion } from "motion/react";
@@ -31,6 +33,7 @@ import { RevisionDialog } from "@/modules/Jobs/components/revision-dialog";
 import { STEP_TONE } from "@/modules/Jobs/utils/constant";
 
 export function JobDetailView({ id }: { id: string }) {
+  const workspaceName = useUi((u) => u.workspace);
   const q = useJob(id);
   const action = useJobAction();
   const router = useRouter();
@@ -186,12 +189,11 @@ export function JobDetailView({ id }: { id: string }) {
                 width={200}
                 height={356}
                 radius={16}
-                play
-                duration="0:41"
+                empty
               />
             )}
             <div className="flex min-w-60 flex-1 flex-col gap-2">
-              <KV label="Workspace">Bia Studio</KV>
+              <KV label="Workspace">{workspaceName}</KV>
               <KV label="Script">
                 <Logo
                   name="Claude"

@@ -1,29 +1,108 @@
 "use client";
 
 import { addDays, format } from "date-fns";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAttachVideo, useShortVideo } from "@/lib/api/connect";
 import { useCreatePosts, useSuggestCaption } from "@/lib/api/hooks";
-import { usePrefs, useUpdatePrefs } from "@/lib/api/resources";
-import { useUi } from "@/lib/stores/ui-store";
+import { useAssets, useIntegrations } from "@/lib/api/resources";
 import type { Platform } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/button/button";
 import { Icon } from "@/components/icon/icon";
 import { PlatformLogos } from "@/components/icon/platform-logos";
-import { Poster } from "@/components/media/poster";
 import { Segmented } from "@/components/tabs/segmented";
 import { Toggle } from "@/components/toggle/toggle";
 import { Card } from "@/components/card/card";
 import { PageHead } from "@/components/layout/page-head";
 import { Select } from "@/components/select/select";
+import { AiModelSelect, useAiChoice } from "@/components/ai/ai-model-select";
 import { Checkbox } from "@/components/checkbox/checkbox";
 import type { AccountLite, Captions, ShortLite, When } from "@/modules/Composer/@types/type";
-import { BEST, LIMIT, SOUNDS, TIMES, WATCH } from "@/modules/Composer/utils/constant";
+import { LIMIT } from "@/modules/Composer/utils/constant";
 import { Labeled } from "@/modules/Composer/components/labeled";
 import { TextInput, TextArea } from "@/components/input/text-input";
-import { ChipButton } from "@/components/button/chip-button";
+
+/** The finished video that will be posted. Rendered shots are not available yet, so it is an uploaded file. */
+function FinalVideo({ shortId }: { shortId: string }) {
+  const video = useShortVideo(shortId);
+  const assets = useAssets();
+  const { attach, detach } = useAttachVideo(shortId);
+  const [pick, setPick] = useState("");
+  const files = (assets.data?.data ?? []).filter((a) => a.kind === "Video");
+  const v = video.data;
+  return (
+    <Card>
+      <b className="text-base">Final video</b>
+      {video.isPending && <span className="text-[13px] text-t3">Loading...</span>}
+      {video.error && <span className="text-[13px] text-red">{video.error.message}</span>}
+      {v?.url ? (
+        <>
+          <video
+            src={v.url}
+            controls
+            preload="metadata"
+            className="aspect-[9/16] max-h-[420px] w-full rounded-[18px] bg-black object-contain"
+          />
+          <span className="truncate text-[13px] text-t2">{v.name}</span>
+          <Button
+            icon="close"
+            disabled={detach.isPending}
+            onClick={() => detach.mutate(undefined, { onError: (e) => toast.error(e.message) })}
+          >
+            Remove video
+          </Button>
+        </>
+      ) : (
+        !video.isPending && (
+          <>
+            <span className="text-[13px] text-t2">
+              Pick the finished video to post. Upload it in Assets first if it is not there.
+            </span>
+            {files.length > 0 ? (
+              <>
+                <Select
+                  label="Video file"
+                  variant="field"
+                  value={pick}
+                  placeholder="Choose a video"
+                  onChange={setPick}
+                  options={files.map((f) => ({ value: f.id, label: f.name }))}
+                />
+                <Button
+                  variant="primary"
+                  icon="check"
+                  disabled={!pick || attach.isPending}
+                  onClick={() =>
+                    attach.mutate(pick, {
+                      onSuccess: () => toast.success("Video attached."),
+                      onError: (e) => toast.error(e.message),
+                    })
+                  }
+                >
+                  Use this video
+                </Button>
+              </>
+            ) : (
+              <Link
+                href="/assets"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-s2 text-sm font-medium hover:bg-s3"
+              >
+                <Icon
+                  name="upload"
+                  size={16}
+                />
+                Upload a video in Assets
+              </Link>
+            )}
+          </>
+        )
+      )}
+    </Card>
+  );
+}
 
 export function ComposerForm({
   short,
@@ -39,32 +118,21 @@ export function ComposerForm({
   const router = useRouter();
   const create = useCreatePosts();
   const suggest = useSuggestCaption();
-  const prefs = usePrefs();
-  const updatePrefs = useUpdatePrefs();
-  const workspace = useUi((u) => u.workspace);
+  const video = useShortVideo(short.id);
+  const integrations = useIntegrations().data?.data;
+  const calendar = integrations?.find((i) => i.id === "googlecalendar");
 
   const [selected, setSelected] = useState<string[] | null>(null);
   const [active, setActive] = useState<Platform | null>(null);
   const [same, setSame] = useState(false);
   const [captions, setCaptions] = useState<Captions>({});
   const [ytTitle, setYtTitle] = useState("");
-  const [flags, setFlags] = useState({ ai: true, duet: true, auto: false });
+  const [labelAi, setLabelAi] = useState(true);
   const [when, setWhen] = useState<When>("schedule");
   const [day, setDay] = useState(() => format(addDays(new Date(), 1), "yyyy-MM-dd"));
   const [time, setTime] = useState("19:00");
-  const [prev, setPrev] = useState<"TikTok" | "Reels">("TikTok");
-  const [cover, setCover] = useState(0);
-  const [sound, setSound] = useState(SOUNDS[0]);
-  const [watch, setWatch] = useState(WATCH[0]);
-  const [firstComment, setFirstComment] = useState("Part 2 is on our profile");
-  const [location, setLocation] = useState("Jakarta, Indonesia");
 
-  const chosen =
-    selected ??
-    accounts
-      .filter((a) => a.status === "Connected")
-      .slice(0, 3)
-      .map((a) => a.id);
+  const chosen = selected ?? accounts.filter((a) => a.status === "Connected").map((a) => a.id);
   const chosenAccs = accounts.filter((a) => chosen.includes(a.id));
   const platforms = chosenAccs.map((a) => a.platform);
   const allPlatforms = accounts.map((a) => a.platform);
@@ -72,19 +140,19 @@ export function ComposerForm({
     active && allPlatforms.includes(active) ? active : (platforms[0] ?? allPlatforms[0]);
   const n = chosen.length;
 
-  const draft = `${short.title}? This is what owners often miss.\n\nSave it for later and follow for part two.`;
-  const captionFor = (p: Platform) => (same ? (captions.all ?? draft) : (captions[p] ?? draft));
+  const captionFor = (p: Platform) => (same ? (captions.all ?? "") : (captions[p] ?? ""));
   const setCaption = (p: Platform, v: string) =>
     setCaptions((c) => (same ? { ...c, all: v } : { ...c, [p]: v }));
-  const tags =
-    short.series === "Reptile room"
-      ? ["#cornsnake", "#reptiletok", "#snakesoftiktok", "#petcare", "#reptilekeeper"]
-      : [
-          "#petcare",
-          `#${(short.series ?? "pets").replace(/\s/g, "").toLowerCase()}`,
-          "#pettips",
-          "#fyp",
-        ];
+
+  const { ai } = useAiChoice();
+  const ask = (p: Platform) =>
+    suggest.mutate(
+      { title: short.title, platform: p, series: short.series, ai },
+      {
+        onSuccess: (r) => setCaption(p, r.caption),
+        onError: (e) => toast.error(e.message),
+      },
+    );
 
   const hasYt = platforms.includes("YouTube");
   const ytMissing = hasYt && !ytTitle.trim();
@@ -92,19 +160,16 @@ export function ComposerForm({
   const overLimit = platforms.filter(
     (p) => LIMIT[p] && captionFor(p).length > (LIMIT[p] ?? Infinity),
   );
+  const hasVideo = !!video.data?.assetId;
   const checks: [string, boolean][] = [
-    ["9:16 and under 60 seconds", true],
-    ["Captions inside the safe area", true],
-    [`Music cleared for ${n} platform${n === 1 ? "" : "s"}`, true],
-    [ytMissing ? "YouTube title missing" : "YouTube title set", !ytMissing],
+    [hasVideo ? "Final video attached" : "Attach the final video", hasVideo],
+    ...(hasYt
+      ? ([[ytMissing ? "YouTube title missing" : "YouTube title set", !ytMissing]] as [string, boolean][])
+      : []),
     ["Caption under each platform's limit", overLimit.length === 0],
     ...expired.map((a): [string, boolean] => [`${a.platform} needs a new sign-in`, false]),
   ];
   const ready = n > 0 && checks.every(([, ok]) => ok) && (when !== "schedule" || (!!day && !!time));
-  const days = Array.from({ length: 14 }, (_, i) => addDays(new Date(), i));
-  const prevHandle =
-    accounts.find((a) => a.platform === (prev === "TikTok" ? "TikTok" : "Instagram"))?.handle ??
-    "@biastudio";
 
   const submit = () => {
     const caps = Object.fromEntries(platforms.map((p) => [p, captionFor(p)])) as Partial<
@@ -118,13 +183,13 @@ export function ComposerForm({
         when,
         scheduledAt: when === "schedule" ? new Date(`${day}T${time}:00`).toISOString() : undefined,
         youtubeTitle: ytTitle,
-        labelAi: flags.ai,
+        labelAi,
       },
       {
         onSuccess: () => {
           toast.success(
             when === "now"
-              ? `${n} post${n === 1 ? "" : "s"} published (simulated).`
+              ? `${n} post${n === 1 ? "" : "s"} sent to the queue and going out now.`
               : `${n} post${n === 1 ? "" : "s"} scheduled.`,
           );
           router.push("/calendar");
@@ -134,99 +199,31 @@ export function ComposerForm({
     );
   };
 
-  const FLAGS: [keyof typeof flags, string, string][] = [
-    ["ai", "Label as AI-generated", "Required by TikTok and YouTube when visuals are generated."],
-    ["duet", "Allow Duet and Stitch", "Other creators can remix this video."],
-    ["auto", "Auto-reply to first 50 comments", "Agent drafts replies, you approve them in Inbox."],
-  ];
-
   return (
     <>
       <PageHead
         title={`New post: ${short.title}`}
-        subtitle={`From ${short.currentJobId ?? short.displayId} · ${short.lengthSec ? `0:${String(short.lengthSec).padStart(2, "0")}` : "0:30"} · 1080×1920`}
+        subtitle={short.displayId}
         actions={
-          <div className="flex flex-wrap items-center justify-end gap-2.5">
-            <Select
-              label="Short"
-              prefix
-              value={short.id}
-              onChange={onPickShort}
-              className="h-10 max-w-72 bg-s1"
-              options={candidates.map((s) => ({
-                value: s.id,
-                label: `${s.displayId} · ${s.title}`,
-              }))}
-            />
-            <Button
-              icon="doc"
-              onClick={() => toast.success("Draft saved.")}
-            >
-              Save draft
-            </Button>
-            <Button
-              icon="users"
-              onClick={() => toast.success("Approval requested from your reviewers.")}
-            >
-              Request approval
-            </Button>
-          </div>
+          <Select
+            label="Short"
+            prefix
+            value={short.id}
+            onChange={onPickShort}
+            className="h-10 max-w-72 bg-s1"
+            options={candidates.map((s) => ({
+              value: s.id,
+              label: `${s.displayId} · ${s.title}`,
+            }))}
+          />
         }
       />
 
       <div className="grid items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)] 2xl:grid-cols-[300px_minmax(0,1fr)_340px]">
-        <Card>
-          <div className="flex items-center gap-2">
-            <b className="flex-1 text-base">Preview</b>
-            <Segmented
-              label="Preview style"
-              value={prev}
-              onChange={setPrev}
-              options={[
-                { value: "TikTok", label: "TikTok" },
-                { value: "Reels", label: "Reels" },
-              ]}
-            />
-          </div>
-          <div className="relative overflow-hidden rounded-[18px]">
-            <Poster
-              seed={`${short.id}-${cover}`}
-              height={400}
-              radius={18}
-              play
-              duration={short.lengthSec ? `0:${String(short.lengthSec).padStart(2, "0")}` : "0:30"}
-            />
-            {current && (
-              <div className="absolute inset-x-3 bottom-9 flex flex-col text-xs text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.8)]">
-                <b>{prevHandle}</b>
-                <span className="line-clamp-2">
-                  {captionFor(current).split("\n")[0]} {tags.slice(0, 2).join(" ")}
-                </span>
-              </div>
-            )}
-          </div>
-          <span className="text-[13px] text-t2">Cover frame</span>
-          <div className="flex gap-1.5">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <button
-                key={i}
-                aria-label={`Cover frame ${i + 1}`}
-                aria-pressed={cover === i}
-                onClick={() => setCover(i)}
-                className={cn(
-                  "flex-1 rounded-[10px] border-2 outline-none focus-visible:ring-2 focus-visible:ring-blue2",
-                  cover === i ? "border-blue2" : "border-transparent",
-                )}
-              >
-                <Poster
-                  seed={`${short.id}-${i}`}
-                  height={62}
-                  radius={8}
-                />
-              </button>
-            ))}
-          </div>
-        </Card>
+        <FinalVideo
+          key={short.id}
+          shortId={short.id}
+        />
 
         <Card className="gap-3.5">
           <div
@@ -236,8 +233,7 @@ export function ComposerForm({
           >
             {accounts.map((a) => {
               const on = chosen.includes(a.id);
-              const warn =
-                on && ((a.platform === "YouTube" && ytMissing) || a.status === "Expired");
+              const warn = on && ((a.platform === "YouTube" && ytMissing) || a.status === "Expired");
               return (
                 <button
                   key={a.id}
@@ -263,21 +259,12 @@ export function ComposerForm({
             })}
           </div>
           <div className="flex items-center gap-3 rounded-[14px] bg-s2 p-3 text-[13px] text-t2">
-            <Icon
-              name="wand"
-              size={16}
-              className="shrink-0 text-blue2"
-            />
-            <span className="flex-1">
-              Claude wrote a caption for each platform from the script. Edit one, or keep them in
-              sync.
-            </span>
+            <span className="flex-1">Use one caption for every platform.</span>
             <Toggle
               label="Same caption everywhere"
               checked={same}
               onChange={setSame}
             />
-            <span className="hidden text-xs text-t3 xl:block">Same caption everywhere</span>
           </div>
           {current && (
             <>
@@ -298,167 +285,67 @@ export function ComposerForm({
                   rows={6}
                   value={captionFor(current)}
                   onChange={(e) => setCaption(current, e.target.value)}
+                  placeholder="Write the caption, or let the AI draft it."
                 />
-                <div className="flex flex-wrap gap-1.5">
-                  {tags.map((t) => (
-                    <button
-                      key={t}
-                      onClick={() => setCaption(current, `${captionFor(current).trimEnd()} ${t}`)}
-                      className="rounded-full bg-s3 px-2.5 py-1 text-xs text-blue2 hover:bg-s4"
-                    >
-                      {t}
-                    </button>
-                  ))}
-                  <button
-                    disabled={suggest.isPending}
-                    onClick={() =>
-                      suggest.mutate(
-                        { title: short.title, platform: current, series: short.series },
-                        {
-                          onSuccess: (r) => setCaption(current, r.caption),
-                          onError: (e) => toast.error(e.message),
-                        },
-                      )
-                    }
-                    className="rounded-full border border-dashed border-s4 px-2.5 py-1 text-xs text-t2 hover:text-t1 disabled:opacity-50"
-                  >
-                    {suggest.isPending ? "Writing..." : "+ Suggest"}
-                  </button>
-                </div>
               </div>
-              <div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="w-64 max-w-full">
+                  <AiModelSelect label="Caption model" />
+                </div>
                 <Button
                   size="sm"
                   icon="wand"
                   disabled={suggest.isPending}
-                  onClick={() =>
-                    suggest.mutate(
-                      { title: short.title, platform: current, series: short.series },
-                      {
-                        onSuccess: (r) => setCaption(current, r.caption),
-                        onError: (e) => toast.error(e.message),
-                      },
-                    )
-                  }
+                  onClick={() => ask(current)}
                 >
-                  Rewrite with Claude
+                  {suggest.isPending ? "Writing..." : "Write the caption"}
                 </Button>
               </div>
             </>
           )}
-          <div className="grid gap-3 sm:grid-cols-2">
+          {hasYt && (
             <Labeled
-              label="Sound"
-              id="c-sound"
-            >
-              <Select
-                id="c-sound"
-                variant="field"
-                label="Sound"
-                value={sound}
-                onChange={setSound}
-                options={SOUNDS}
-              />
-            </Labeled>
-            <Labeled
-              label="Who can watch"
-              id="c-watch"
-            >
-              <Select
-                id="c-watch"
-                variant="field"
-                label="Who can watch"
-                value={watch}
-                onChange={setWatch}
-                options={WATCH}
-              />
-            </Labeled>
-            <Labeled
-              label="First comment"
-              id="c-first"
+              label="YouTube title"
+              id="c-yt"
             >
               <TextInput
-                id="c-first"
-                value={firstComment}
-                onChange={(e) => setFirstComment(e.target.value)}
+                id="c-yt"
+                value={ytTitle}
+                maxLength={100}
+                onChange={(e) => setYtTitle(e.target.value)}
+                placeholder="Up to 100 characters"
               />
             </Labeled>
-            <Labeled
-              label="Location"
-              id="c-loc"
-            >
-              <TextInput
-                id="c-loc"
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-              />
-            </Labeled>
+          )}
+          <div className="flex items-center gap-3 rounded-[14px] bg-s2 p-3.5">
+            <span className="flex flex-1 flex-col">
+              <b className="text-[13px]">Label as AI-generated</b>
+              <span className="text-xs text-t3">
+                Sent to YouTube as synthetic media. Turn it off only if nothing was generated.
+              </span>
+            </span>
+            <Toggle
+              label="Label as AI-generated"
+              checked={labelAi}
+              onChange={setLabelAi}
+            />
           </div>
-          <div className="flex flex-col gap-3.5 rounded-[14px] bg-s2 p-3.5">
-            {FLAGS.map(([k, t, d]) => (
-              <div
-                key={k}
-                className="flex items-center gap-3"
-              >
-                <span className="flex flex-1 flex-col">
-                  <b className="text-[13px]">{t}</b>
-                  <span className="text-xs text-t3">{d}</span>
-                </span>
-                <Toggle
-                  label={t}
-                  checked={flags[k]}
-                  onChange={(v) => setFlags((f) => ({ ...f, [k]: v }))}
-                />
-              </div>
-            ))}
-          </div>
-          {hasYt &&
-            (ytMissing ? (
-              <div className="flex items-center gap-3 rounded-[14px] border border-amber/30 bg-amber/10 px-4 py-3 text-[13px] text-amber">
-                <Icon
-                  name="warning"
-                  size={18}
-                  className="shrink-0"
-                />
-                <span className="flex-1">
-                  YouTube needs a title. Claude suggests: &quot;{short.title.split(":")[0]} mistake
-                  (fix in 40s)&quot;.
-                </span>
-                <Button
-                  size="sm"
-                  onClick={() =>
-                    setYtTitle(`${short.title.split(":")[0]} mistake (fix in 40s)`.slice(0, 70))
-                  }
-                >
-                  Use it
-                </Button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-3 rounded-[14px] border border-green/30 bg-green/10 px-4 py-3 text-[13px]">
-                <Icon
-                  name="check"
-                  size={18}
-                  className="shrink-0 text-green"
-                />
-                <span className="flex-1">YouTube title: {ytTitle}</span>
-                <button
-                  className="text-xs text-t2 hover:text-t1"
-                  onClick={() => setYtTitle("")}
-                >
-                  Change
-                </button>
-              </div>
-            ))}
         </Card>
 
         <Card className="gap-3.5 lg:col-span-2 2xl:col-span-1">
           <b className="text-base">Publish to</b>
-          <div className="flex h-11 items-center gap-2.5 rounded-xl bg-s2 px-3.5 text-[13px]">
-            <span className="grid size-[22px] place-items-center rounded-md bg-blue text-[11px] font-bold text-white">
-              {workspace.slice(0, 1)}
+          {accounts.length === 0 && (
+            <span className="text-[13px] text-t2">
+              No account is connected yet.{" "}
+              <Link
+                href="/integrations"
+                className="text-blue2 underline"
+              >
+                Connect one
+              </Link>
+              .
             </span>
-            <span className="flex-1">{workspace}</span>
-          </div>
+          )}
           <ul className="flex flex-col gap-2.5">
             {accounts.map((a) => (
               <li key={a.id}>
@@ -497,73 +384,43 @@ export function ComposerForm({
             options={[
               { value: "now", label: "Now" },
               { value: "schedule", label: "Schedule" },
-              { value: "queue", label: "Add to queue" },
+              { value: "queue", label: "Next slot" },
             ]}
           />
           {when === "schedule" && (
-            <>
-              <div className="grid grid-cols-2 gap-2.5">
-                <Labeled
-                  label="Date"
+            <div className="grid grid-cols-2 gap-2.5">
+              <Labeled
+                label="Date"
+                id="c-date"
+              >
+                <TextInput
                   id="c-date"
-                >
-                  <Select
-                    id="c-date"
-                    variant="field"
-                    label="Date"
-                    value={day}
-                    onChange={setDay}
-                    options={days.map((d) => ({
-                      value: format(d, "yyyy-MM-dd"),
-                      label: format(d, "EEE, MMM d"),
-                    }))}
-                  />
-                </Labeled>
-                <Labeled
-                  label="Time"
+                  type="date"
+                  value={day}
+                  min={format(new Date(), "yyyy-MM-dd")}
+                  onChange={(e) => setDay(e.target.value)}
+                />
+              </Labeled>
+              <Labeled
+                label={`Time (${Intl.DateTimeFormat().resolvedOptions().timeZone})`}
+                id="c-time"
+              >
+                <TextInput
                   id="c-time"
-                >
-                  <Select
-                    id="c-time"
-                    variant="field"
-                    label="Time"
-                    value={time}
-                    onChange={setTime}
-                    options={TIMES.map((t) => ({ value: t, label: `${t} WIB` }))}
-                  />
-                </Labeled>
-              </div>
-              <span className="text-xs text-t3">Best times for this audience</span>
-              <div className="flex flex-wrap gap-1.5">
-                {BEST.map(([t, plus]) => {
-                  const d = format(addDays(new Date(), plus), "yyyy-MM-dd");
-                  const on = time === t && day === d;
-                  return (
-                    <ChipButton
-                      key={t + plus}
-                      size="sm"
-                      tone="solid"
-                      active={on}
-                      onClick={() => {
-                        setTime(t);
-                        setDay(d);
-                      }}
-                    >
-                      {plus > 1 ? `${format(addDays(new Date(), plus), "EEE")} ` : ""}
-                      {t}
-                    </ChipButton>
-                  );
-                })}
-              </div>
-            </>
+                  type="time"
+                  value={time}
+                  onChange={(e) => setTime(e.target.value)}
+                />
+              </Labeled>
+            </div>
           )}
           {when === "queue" && (
             <span className="text-[13px] text-t2">
-              Goes into the next free best slot: tomorrow at 19:00.
+              Goes out at the next posting time set for this workspace.
             </span>
           )}
           {when === "now" && (
-            <span className="text-[13px] text-t2">Posts as soon as you approve.</span>
+            <span className="text-[13px] text-t2">Goes out within a few seconds.</span>
           )}
           <div className="flex items-center gap-3 rounded-[14px] bg-s2 p-3">
             <PlatformLogos
@@ -571,16 +428,21 @@ export function ComposerForm({
               size={22}
             />
             <span className="flex flex-1 flex-col">
-              <b className="text-[13px]">Add to Google Calendar</b>
-              <span className="text-xs text-t3">Bia content calendar</span>
+              <b className="text-[13px]">Google Calendar</b>
+              <span className="text-xs text-t3">
+                {calendar?.enabled
+                  ? "Scheduled posts are added to your calendar."
+                  : "Not connected."}
+              </span>
             </span>
-            <Toggle
-              label="Add to Google Calendar"
-              checked={Boolean(prefs.data?.gcalCreate)}
-              onChange={(v) =>
-                updatePrefs.mutate({ gcalCreate: v }, { onError: (e) => toast.error(e.message) })
-              }
-            />
+            {!calendar?.enabled && (
+              <Link
+                href="/integrations/googlecalendar"
+                className="text-xs text-blue2 underline"
+              >
+                Connect
+              </Link>
+            )}
           </div>
           <ul
             className="flex flex-col gap-2 rounded-[14px] bg-s2 p-3.5"
@@ -615,9 +477,6 @@ export function ComposerForm({
                   ? `Queue ${n} post${n === 1 ? "" : "s"}`
                   : `Schedule ${n} post${n === 1 ? "" : "s"}`}
           </Button>
-          <span className="text-center text-xs text-t3">
-            Simulated: nothing is posted to real accounts.
-          </span>
         </Card>
       </div>
     </>

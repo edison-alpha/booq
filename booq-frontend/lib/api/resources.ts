@@ -91,12 +91,6 @@ export const useDeleteAsset = () =>
 
 export const useIntegrations = list<Integration>("integrations", "/integrations");
 export const useIntegration = one<Integration>("integrations", "/integrations");
-export const useUpdateIntegration = () =>
-  useAction(
-    ({ id, ...patch }: { id: string } & Partial<Integration>) =>
-      send<Integration>("PATCH", `/integrations/${id}`, patch),
-    ["integrations"],
-  );
 
 export const useMembers = list<Member>("members", "/members");
 export const useMember = one<Member>("members", "/members");

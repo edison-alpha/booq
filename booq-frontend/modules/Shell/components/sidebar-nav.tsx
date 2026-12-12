@@ -27,7 +27,7 @@ function Badge({ count, hot, collapsed }: { count: number; hot: boolean; collaps
 export function SidebarNav() {
   const path = usePathname();
   const counts = useNavCounts();
-  const { collapsed, modal, openModal } = useUi();
+  const { collapsed } = useUi();
   return (
     <nav
       aria-label="Main"
@@ -55,30 +55,6 @@ export function SidebarNav() {
                 collapsed={collapsed}
               />
             );
-            if (n.modal) {
-              return (
-                <button
-                  key={n.href}
-                  type="button"
-                  title={n.label}
-                  aria-haspopup="dialog"
-                  onClick={() => openModal(n.modal!)}
-                  className={cn(nav, modal === n.modal && "bg-s2 text-t1", collapsed && navCol)}
-                >
-                  <Icon
-                    name={n.icon}
-                    size={18}
-                    className="relative"
-                  />
-                  <span
-                    className={cn("relative flex-1 truncate text-left", collapsed && "lg:hidden")}
-                  >
-                    {n.label}
-                  </span>
-                  {badge}
-                </button>
-              );
-            }
             const on =
               path === n.href ||
               path.startsWith(n.href + "/") ||

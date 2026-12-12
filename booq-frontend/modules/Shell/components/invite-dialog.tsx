@@ -26,7 +26,7 @@ export function InviteDialog({ open, onClose }: { open: boolean; onClose: () => 
     try {
       for (const email of list) await invite.mutateAsync({ email, role });
       toast.success(
-        `${list.length} invite${list.length > 1 ? "s" : ""} added. No email is sent in mock mode.`,
+        `${list.length} invite${list.length > 1 ? "s" : ""} saved. They can sign in with that Google account.`,
       );
       setEmails("");
       onClose();
@@ -90,7 +90,7 @@ export function InviteDialog({ open, onClose }: { open: boolean; onClose: () => 
           >
             <FieldSelect
               id="inv-ws"
-              value={ws[0]?.name ?? "Bia Studio"}
+              value={ws[0]?.name ?? ""}
               onChange={() => {}}
               options={ws.map((w) => w.name)}
             />

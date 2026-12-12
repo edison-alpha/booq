@@ -109,7 +109,7 @@ export function NewWorkspaceDialog({ open, onClose }: { open: boolean; onClose: 
                   setName(e.target.value);
                   setErr("");
                 }}
-                placeholder="For example Bia Cooking"
+                placeholder="Workspace name"
               />
             </Field>
             <Field
@@ -147,7 +147,7 @@ export function NewWorkspaceDialog({ open, onClose }: { open: boolean; onClose: 
               </Field>
             </div>
             <div className="flex items-center gap-3 text-[13px]">
-              <span className="flex-1 text-t2">Copy brand kit and series from Bia Studio</span>
+              <span className="flex-1 text-t2">Copy brand kit and series from the current workspace</span>
               <Toggle
                 label="Copy brand kit"
                 checked={copy}
@@ -159,7 +159,7 @@ export function NewWorkspaceDialog({ open, onClose }: { open: boolean; onClose: 
         {step === 1 && (
           <>
             <span className="text-[13px] text-t2">
-              Connect accounts now or later. In mock mode nothing real is linked.
+              Connect accounts now or later from Integrations.
             </span>
             {PLATFORMS.slice(0, 4).map((p) => (
               <div

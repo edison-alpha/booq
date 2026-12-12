@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useMoveShort, useShort } from "@/lib/api/hooks";
+import { downloadAssets, useShortVideo } from "@/lib/api/connect";
 import { ApiError } from "@/lib/api/error";
 import { Button } from "@/components/button/button";
 import { Icon } from "@/components/icon/icon";
@@ -24,10 +25,12 @@ import { ErrorState } from "@/components/empty/error-state";
 import { JOB_STATUS, JOB_TYPE, relative } from "@/lib/job-meta";
 import { NEXT, POST_STATUS, STAGE_TONE } from "@/modules/Pipeline/utils/constant";
 import { liveText } from "@/modules/Pipeline/utils/helpers";
+import { lengthLabel } from "@/modules/Script/utils/helpers";
 import { PublishedStats } from "@/modules/Pipeline/components/published-stats";
 
 export function ShortDetailView({ id }: { id: string }) {
   const q = useShort(id);
+  const video = useShortVideo(id);
   const move = useMoveShort();
   const router = useRouter();
 
@@ -116,24 +119,35 @@ export function ShortDetailView({ id }: { id: string }) {
               radius={20}
               generating={`Creating video · ${Math.round(s.job.progress * 100)}%`}
             />
-          ) : s.job?.status === "done" ||
-            s.stage === "Published" ||
-            s.stage === "Ready to post" ||
-            s.stage === "Scheduled" ? (
-            <Poster
-              seed={s.id}
-              height={440}
-              radius={20}
-              play
-              duration={`0:${s.lengthSec}`}
-            />
+          ) : video.data?.url ? (
+            <div className="flex flex-col gap-2">
+              <video
+                src={video.data.url}
+                controls
+                preload="metadata"
+                className="max-h-[440px] w-full rounded-[20px] bg-black"
+              />
+              <Button
+                icon="download"
+                onClick={() => downloadAssets([video.data!.assetId!]).catch((e: Error) => toast.error(e.message))}
+              >
+                Download video
+              </Button>
+            </div>
+          ) : video.isPending ? (
+            <Skeleton className="h-[440px]" />
           ) : (
-            <Poster
-              seed={s.id}
-              height={440}
-              radius={20}
-              empty
-            />
+            <div
+              role="alert"
+              className="flex h-[440px] flex-col items-center justify-center gap-2 rounded-[20px] bg-s2 p-6 text-center"
+            >
+              <b className="text-[14px]">No video file yet</b>
+              <span className="text-[13px] text-t2">
+                {s.stage === "Ready to post" || s.stage === "Scheduled" || s.stage === "Published"
+                  ? "This short is marked ready, but no rendered video is attached. Render it from the script studio, or attach a file in the Composer."
+                  : "Render the video from the script studio, then it plays here."}
+              </span>
+            </div>
           )}
           <Card>
             <SectionHead title="Detail" />
@@ -153,7 +167,7 @@ export function ShortDetailView({ id }: { id: string }) {
                   ))
                 : "-"}
             </KV>
-            <KV label="Duration">{s.lengthSec} seconds</KV>
+            <KV label="Duration">{lengthLabel(s.lengthSec)}</KV>
             <KV label="Komentar">{s.commentCount}</KV>
           </Card>
         </div>

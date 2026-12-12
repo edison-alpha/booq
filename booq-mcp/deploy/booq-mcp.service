@@ -1,0 +1,24 @@
+[Unit]
+Description=booq MCP server
+After=network-online.target booq-backend.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/booq/booq-mcp
+ExecStart=/usr/local/bin/bun src/index.ts --http
+Environment=BOOQ_MCP_PORT=3411
+Environment=BOOQ_MCP_HOST=127.0.0.1
+# Same machine as the backend (port 3410), so it skips the public hop.
+Environment=BOOQ_API_URL=http://127.0.0.1:3410/api
+Restart=always
+RestartSec=5
+MemoryMax=256M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+
+[Install]
+WantedBy=multi-user.target

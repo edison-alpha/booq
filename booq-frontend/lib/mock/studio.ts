@@ -273,6 +273,7 @@ function planOf(shortId: string): AudioPlan {
       language: "English",
       dub: { enabled: false, language: "Indonesian", provider: "free" },
       sfx: [],
+      voiceover: null,
       updatedAt: nowIso(),
     };
     plans().push(p);
@@ -359,7 +360,7 @@ function produceOf(shortId: string): ProducePlan {
   shortOf(shortId);
   let p = produce().find((x) => x.shortId === shortId);
   if (!p) {
-    p = { shortId, engine: "kling" };
+    p = { shortId, engine: "slides", imageModel: "" };
     produce().push(p);
   }
   return p;

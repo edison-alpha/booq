@@ -86,6 +86,11 @@ test("script and storyboard review flow", async () => {
   const panels = gen.body.panels.map((p: object) => ({ ...p, visual: "A cat paw nudging a glass" }));
   expect((await call("PUT", `/shorts/${shortId}/storyboard`, { panels })).status).toBe(200);
   expect((await call("POST", `/shorts/${shortId}/storyboard/approve`)).status).toBe(409);
+  const noPictures = await call("POST", `/shorts/${shortId}/storyboard/submit-review`);
+  expect(noPictures.status).toBe(422);
+  expect(noPictures.body.code).toBe("storyboard.no_pictures");
+  await (await db()).query("insert into assets (id, workspace_id, name, kind, size_label, meta, folder, storage_key, mime, size_bytes) values ('img1','w1','cat.png','Image','1 KB','','Storyboard','img1.png','image/png',1024)");
+  for (const p of panels) expect((await call("PUT", `/shorts/${shortId}/storyboard/panels/${p.id}/keyframe`, { assetId: "img1" })).status).toBe(200);
   expect((await call("POST", `/shorts/${shortId}/storyboard/submit-review`)).body.status).toBe("in_review");
   const ok = await call("POST", `/shorts/${shortId}/storyboard/approve`);
   expect(ok.body.status).toBe("approved");
@@ -201,4 +206,40 @@ test("front ends on the allowed list can call the API, others cannot", async () 
   expect(res.headers.get("access-control-allow-origin")).toBe("http://localhost:3500");
   const bad = await call("POST", "/shorts", { title: "x", lengthSec: 30 }, { origin: "https://evil.example" });
   expect(bad.status).toBe(403);
+});
+
+test("publishing: Google link URL, signed file links, and a due post that stops with a real reason", async () => {
+  process.env.GOOGLE_CLIENT_ID = "client-id";
+  const cal = await call("POST", "/connect/google", { kind: "calendar", app: "http://localhost:3500" });
+  expect(cal.status).toBe(200);
+  const u = new URL(cal.body.url);
+  expect(u.hostname).toBe("accounts.google.com");
+  expect(u.searchParams.get("scope")).toContain("calendar.events");
+  expect(u.searchParams.get("access_type")).toBe("offline");
+  expect(u.searchParams.get("state")!.startsWith("link.")).toBe(true);
+
+  const { publicFileUrl, validSignature } = await import("../src/lib/publish.ts");
+  const key = "11111111-1111-1111-1111-111111111111.mp4";
+  const link = new URL(publicFileUrl(key));
+  expect(validSignature(key, link.searchParams.get("e"), link.searchParams.get("s"))).toBe(true);
+  expect(validSignature(key, link.searchParams.get("e"), "0".repeat(32))).toBe(false);
+  const forged = await app.handle(new Request(`http://localhost:3400/api/public/files/${key}?e=9999999999&s=bad`));
+  expect(forged.status).toBe(404);
+
+  const d = await db();
+  await d.query("insert into accounts (id, workspace_id, platform, handle, credential_ref) values ('acc-pub','w1','Instagram','@pub','ayrshare')");
+  const [{ id: shortId }] = await d.query<{ id: string }>("select id from shorts where workspace_id = 'w1' limit 1");
+  await d.query("insert into posts (id, workspace_id, short_id, account_id, platform, title, scheduled_at, status) values ('p-due','w1',$1,'acc-pub','Instagram','Due post', now() - interval '1 minute','scheduled')", [shortId]);
+  const { tick } = await import("../src/worker/index.ts");
+  await tick();
+  const [p] = await d.query<{ status: string; note: string }>("select status, note from posts where id = 'p-due'");
+  expect(p.status).toBe("failed");
+  expect(p.note).toContain("No final video");
+});
+
+test("agent: model list is honest and a bad model is rejected", async () => {
+  const m = await call("GET", "/agent/models");
+  expect(m.status).toBe(200);
+  expect(Array.isArray(m.body.models)).toBe(true);
+  expect((await call("POST", "/agent/messages", { text: "hi", provider: "claude" })).body.code).toBe("provider.not_configured");
 });

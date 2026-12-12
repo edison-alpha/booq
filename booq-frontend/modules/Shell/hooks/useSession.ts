@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { api, ApiError } from "@/lib/api/client";
+import { api, ApiError, setToken } from "@/lib/api/client";
 import { useMe } from "@/lib/api/hooks";
 
 /** Current user. Sends the browser to /signin on 401 and exposes `signOut`. */
@@ -17,6 +17,7 @@ export function useSession() {
     try {
       await api("/auth/logout", { method: "POST" });
     } finally {
+      setToken(null);
       router.replace("/signin");
     }
   }

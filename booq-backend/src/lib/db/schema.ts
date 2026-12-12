@@ -328,4 +328,46 @@ create table provider_secrets (
 );
 `,
   },
+  {
+    id: "004_publishing",
+    sql: `
+alter table posts add column gcal_event_id text;
+alter table posts add column gcal_synced_at timestamptz;
+alter table posts add column remote_id text;
+`,
+  },
+  {
+    id: "005_engines",
+    sql: `
+alter table produce_plans alter column engine set default 'slides';
+alter table produce_plans add column image_model text not null default '';
+`,
+  },
+  {
+    id: "006_skills",
+    sql: `
+alter table workspaces add column skills jsonb not null default '[]';
+`,
+  },
+  {
+    id: "007_visual_style",
+    sql: `
+alter table workspaces add column visual_style text not null default '';
+`,
+  },
+  {
+    id: "008_brand_docs",
+    sql: `
+create table workspace_docs (
+  id text primary key,
+  workspace_id text not null references workspaces(id) on delete cascade,
+  kind text not null check (kind in ('prd','brand_assets','brand_kit')),
+  name text not null,
+  content text not null,
+  source text not null default 'md',
+  created_at timestamptz not null default now()
+);
+create index workspace_docs_ws on workspace_docs (workspace_id, created_at);
+`,
+  },
 ];

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { downloadAssets } from "@/lib/api/connect";
 import { useShorts } from "@/lib/api/hooks";
 import { useAsset } from "@/lib/api/resources";
 import { Button } from "@/components/button/button";
@@ -42,7 +43,7 @@ export function AssetDetail({ id }: { id: string }) {
             <Button
               size="sm"
               icon="download"
-              onClick={() => toast("Download started (simulated).")}
+              onClick={() => downloadAssets([asset.id]).catch((e: Error) => toast.error(e.message))}
             >
               Download
             </Button>

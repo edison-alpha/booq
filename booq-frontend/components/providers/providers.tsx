@@ -1,14 +1,40 @@
 "use client";
 
-import { useConnectors } from "@/lib/stores/connectors-store";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { MotionConfig } from "motion/react";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { useEffect, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "sonner";
-import { ApiError } from "@/lib/api/client";
+import { api, ApiError } from "@/lib/api/client";
+import type { Workspace } from "@/lib/api/types";
 import { useUi } from "@/lib/stores/ui-store";
+
+/** Keeps the chosen workspace real: its id goes out with every request, and a missing or removed one falls back to the first the person belongs to. */
+function WorkspaceSync() {
+  const path = usePathname();
+  const qc = useQueryClient();
+  const list = useQuery({
+    queryKey: ["workspaces"],
+    queryFn: () => api<{ data: Workspace[] }>("/workspaces"),
+    enabled: path !== "/signin" && !path.startsWith("/auth"),
+    retry: false,
+  }).data?.data;
+  const name = useUi((s) => s.workspace);
+  const id = useUi((s) => s.workspaceId);
+  useEffect(() => {
+    if (!list?.length) return;
+    const w = list.find((x) => x.name === name) ?? list[0]!;
+    if (w.name !== name) useUi.getState().setWorkspace(w.name);
+    if (w.id !== id) {
+      useUi.getState().setWorkspaceId(w.id);
+      if (id) void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "workspaces" });
+    }
+  }, [list, name, id, qc]);
+  return null;
+}
 
 export function Providers({ children }: { children: ReactNode }) {
   const [client] = useState(
@@ -29,7 +55,6 @@ export function Providers({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void useUi.persist.rehydrate();
-    void useConnectors.persist.rehydrate();
   }, []);
 
   useEffect(() => {
@@ -40,7 +65,10 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <NuqsAdapter>
       <QueryClientProvider client={client}>
-        <MotionConfig reducedMotion="user">{children}</MotionConfig>
+        <MotionConfig reducedMotion="user">
+          <WorkspaceSync />
+          {children}
+        </MotionConfig>
         <Toaster
           theme={theme}
           position="bottom-center"

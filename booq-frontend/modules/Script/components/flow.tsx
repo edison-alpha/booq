@@ -1,10 +1,16 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useCreateJobSimple } from "@/lib/api/hooks";
+import { downloadAssets, useShortVideo } from "@/lib/api/connect";
+import { Field } from "@/components/label/field";
+import { TextInput } from "@/components/input/text-input";
+import { Select } from "@/components/select/select";
 import {
   useAudioPlan,
+  useImageModels,
   useProducePlan,
   useReferences,
   useSetEngine,
@@ -65,10 +71,10 @@ function useFlow(shortId: string, beats: ScriptBeat[]) {
       id: "Audio",
       label: "Audio",
       detail: !voice
-        ? "Pick a voice"
+        ? "Optional. Without a voice the video has no narration"
         : `${voice.name}${audio.data?.dub.enabled ? `, dub ${audio.data.dub.language}` : ""}${sfx.length ? `, ${sfxReady}/${sfx.length} effects` : ""}`,
       ok: Boolean(voice),
-      needed: true,
+      needed: false,
     },
   ];
   return { checks, ready: checks.every((c) => c.ok || !c.needed), loading: board.isPending };
@@ -203,20 +209,31 @@ export function ProduceStep({
   const { checks, ready, loading } = useFlow(shortId, beats);
   const plan = useProducePlan(shortId);
   const setEngine = useSetEngine(shortId);
+  const imageModels = useImageModels();
   const createJob = useCreateJobSimple();
-  const engine = plan.data?.engine ?? "kling";
+  const engine = plan.data?.engine ?? "slides";
+  const saved = plan.data?.imageModel ?? "";
+  const [imageModel, setImageModel] = useState(saved);
+  useEffect(() => setImageModel(saved), [saved]);
+  const video = useShortVideo(shortId);
 
   const start = () =>
-    createJob.mutate(
-      { type: "create_video", shortId, engine },
-      {
-        onSuccess: (j) => {
-          toast.success(`Job ${j.id} started.`);
-          router.push(`/jobs/${j.id}`);
-        },
-        onError: (e) => toast.error(e.message),
-      },
-    );
+    setEngine
+      .mutateAsync({ engine, imageModel: imageModel.trim() || undefined })
+      .then(() =>
+        createJob.mutate(
+          { type: "create_video", shortId, engine },
+          {
+            onSuccess: (j) => {
+              toast.success(`Job ${j.id} started.`);
+              void video.refetch();
+              router.push(`/jobs/${j.id}`);
+            },
+            onError: (e) => toast.error(e.message),
+          },
+        ),
+      )
+      .catch((e: Error) => toast.error(e.message));
 
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -258,6 +275,25 @@ export function ProduceStep({
             </li>
           ))}
         </ul>
+        {video.data?.url && video.data.assetId && (
+          <div className="flex flex-col gap-2 rounded-xl bg-s2 p-3">
+            <b className="text-[13px]">Latest video</b>
+            <video
+              src={video.data.url}
+              controls
+              preload="metadata"
+              className="max-h-[420px] w-full rounded-lg bg-black"
+            />
+            <Button
+              icon="download"
+              onClick={() =>
+                downloadAssets([video.data!.assetId!]).catch((e: Error) => toast.error(e.message))
+              }
+            >
+              Download video
+            </Button>
+          </div>
+        )}
         <p className="text-xs text-t3">
           A video is always rendered from the approved storyboard, the voice you chose and the
           references you attached. Change any of them and approve again before rendering.
@@ -281,9 +317,12 @@ export function ProduceStep({
                 aria-checked={on}
                 disabled={setEngine.isPending}
                 onClick={() =>
-                  setEngine.mutate(e.id as VideoEngine, {
-                    onError: (err) => toast.error(err.message),
-                  })
+                  setEngine.mutate(
+                    { engine: e.id as VideoEngine, imageModel: imageModel.trim() || undefined },
+                    {
+                      onError: (err) => toast.error(err.message),
+                    },
+                  )
                 }
                 className={cn(
                   "flex flex-col gap-0.5 rounded-xl bg-s2 p-3 text-left transition hover:bg-s3",
@@ -296,6 +335,34 @@ export function ProduceStep({
             );
           })}
         </div>
+        {engine === "images" && (
+          <Field
+            label="Image model"
+            htmlFor="image-model"
+            hint="Used only for panels that have no picture yet. Pictures made in the Storyboard step are kept. Saved when you start the job."
+          >
+            {(imageModels.data?.data.length ?? 0) > 0 ? (
+              <Select
+                label="Image model"
+                variant="field"
+                value={imageModel}
+                placeholder="Choose an image model"
+                options={(imageModels.data?.data ?? []).map((m) => ({
+                  value: m.id,
+                  label: m.label,
+                }))}
+                onChange={setImageModel}
+              />
+            ) : (
+              <TextInput
+                id="image-model"
+                value={imageModel}
+                onChange={(e) => setImageModel(e.target.value)}
+                placeholder={imageModels.isPending ? "Loading models…" : "Model name"}
+              />
+            )}
+          </Field>
+        )}
         <Button
           variant="primary"
           icon="film"

@@ -3,7 +3,8 @@
 import { useForm } from "@tanstack/react-form";
 import { toast } from "sonner";
 import { useCreateShort } from "@/lib/api/hooks";
-import { PLATFORMS, SHORT_LENGTHS, type Stage } from "@/lib/api/types";
+import { PLATFORMS, SHORT_LENGTHS, type ShortLength, type Stage } from "@/lib/api/types";
+import { lengthLabel } from "@/modules/Script/utils/helpers";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/button/button";
 import { Modal } from "@/components/modal/modal";
@@ -20,7 +21,7 @@ export function NewShortDialog({ stage, onClose }: { stage: Stage | null; onClos
     defaultValues: {
       title: "",
       platforms: [] as (typeof PLATFORMS)[number][],
-      lengthSec: 45 as 15 | 30 | 45 | 60,
+      lengthSec: 45 as ShortLength,
       generateScript: false,
     },
     validators: { onSubmit: schema },
@@ -137,12 +138,12 @@ export function NewShortDialog({ stage, onClose }: { stage: Stage | null; onClos
         <form.Field name="lengthSec">
           {(f) => (
             <div className="flex flex-col gap-2">
-              <span className="text-[13px] text-t2">Panjang</span>
+              <span className="text-[13px] text-t2">Length</span>
               <Segmented
-                label="Panjang video"
+                label="Video length"
                 value={String(f.state.value)}
-                onChange={(v) => f.handleChange(Number(v) as 15 | 30 | 45 | 60)}
-                options={SHORT_LENGTHS.map((l) => ({ value: String(l), label: `${l}s` }))}
+                onChange={(v) => f.handleChange(Number(v) as ShortLength)}
+                options={SHORT_LENGTHS.map((l) => ({ value: String(l), label: lengthLabel(l) }))}
               />
             </div>
           )}

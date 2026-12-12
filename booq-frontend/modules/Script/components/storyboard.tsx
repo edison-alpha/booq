@@ -1,10 +1,17 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   useApproveStoryboard,
   useGenerateStoryboard,
+  useImageModels,
+  useMakeAllKeyframes,
+  useMakeKeyframe,
+  usePictureStatus,
+  usePickKeyframe,
+  useProducePlan,
   useNewStoryboardVersion,
   useRegeneratePanel,
   useSaveStoryboard,
@@ -14,20 +21,72 @@ import {
   useReferences,
 } from "@/lib/api/studio";
 import { CAMERAS, type Camera, type Storyboard, type StoryboardPanel } from "@/lib/api/types";
+import { useAssetLink } from "@/lib/api/connect";
+import { AiModelSelect, useAiChoice } from "@/components/ai/ai-model-select";
+import { useAssets } from "@/lib/api/resources";
 import { cn } from "@/lib/cn";
 import { C } from "@/lib/pipeline-meta";
 import { Button, IconButton } from "@/components/button/button";
 import { Chip } from "@/components/badge/chip";
 import { Card } from "@/components/card/card";
 import { Icon } from "@/components/icon/icon";
-import { control } from "@/components/input/text-input";
+import { control, TextInput } from "@/components/input/text-input";
 import { EmptyState } from "@/components/empty/empty-state";
 import { ErrorState } from "@/components/empty/error-state";
+import { Generating } from "@/components/loading/generating";
 import { Skeleton } from "@/components/loading/skeleton";
 import { Select } from "@/components/select/select";
 import { REVIEW_LABEL, clock, secs, when } from "@/modules/Script/utils/studio";
 
 const fail = (e: Error) => toast.error(e.message);
+
+/** The picture made for one panel, so the story can be judged before a video is rendered. */
+function Keyframe({
+  assetId,
+  n,
+  busy,
+}: {
+  assetId: string | null | undefined;
+  n: number;
+  busy?: boolean;
+}) {
+  const link = useAssetLink(assetId);
+  if (busy)
+    return (
+      <div
+        className="relative aspect-[9/16] w-full overflow-hidden rounded-lg bg-s2"
+        title="Making the picture"
+      >
+        <Generating
+          small
+          label={`Making the picture for panel ${n}`}
+        />
+      </div>
+    );
+  if (assetId && link.data)
+    return (
+      <div className="relative aspect-[9/16] w-full overflow-hidden rounded-lg bg-s2">
+        <Image
+          src={link.data.url}
+          alt={`Picture for panel ${n}`}
+          fill
+          sizes="120px"
+          className="object-cover"
+        />
+      </div>
+    );
+  return (
+    <div
+      className="grid aspect-[9/16] w-full place-items-center rounded-lg bg-s2 text-t3"
+      title="No picture yet"
+    >
+      <Icon
+        name="image"
+        size={18}
+      />
+    </div>
+  );
+}
 
 export function StoryboardTab({ shortId, targetSec }: { shortId: string; targetSec: number }) {
   const q = useStoryboard(shortId);
@@ -69,6 +128,36 @@ function Board({
   const reopen = useNewStoryboardVersion(shortId);
   const addNote = useStoryboardNote(shortId);
   const regen = useRegeneratePanel(shortId);
+  const { ai } = useAiChoice();
+  const makePicture = useMakeKeyframe(shortId);
+  const pick = usePickKeyframe(shortId);
+  const models = useImageModels();
+  const images = useAssets();
+  const imageAssets = (images.data?.data ?? []).filter((a) => a.kind === "Image");
+  const produce = useProducePlan(shortId);
+  const [imageModel, setImageModel] = useState("");
+  useEffect(
+    () => setImageModel((m) => m || produce.data?.imageModel || ""),
+    [produce.data?.imageModel],
+  );
+  // With nothing chosen yet, the first model the server offers is used: ChatGPT (Codex) image generation when it is signed in.
+  const firstModel = models.data?.data[0]?.id;
+  useEffect(() => setImageModel((m) => m || firstModel || ""), [firstModel]);
+  const [busyPanel, setBusyPanel] = useState<string | null>(null);
+  const picture = (id: string) => {
+    setBusyPanel(id);
+    makePicture.mutate(
+      { panelId: id, model: imageModel.trim() || undefined },
+      { onError: fail, onSettled: () => setBusyPanel(null) },
+    );
+  };
+  const makeAllRun = useMakeAllKeyframes(shortId);
+  const pics = usePictureStatus(shortId);
+  const running = Boolean(pics.data?.running);
+  const pendingIds = new Set(pics.data?.pending ?? []);
+  if (busyPanel) pendingIds.add(busyPanel);
+  const makeAll = () => makeAllRun.mutate(imageModel.trim() || undefined, { onError: fail });
+  const runError = pics.data?.error;
 
   const locked = board.status === "approved";
   const dirty = useMemo(
@@ -130,13 +219,13 @@ function Board({
         <EmptyState
           icon="clapper"
           title="No storyboard yet"
-          hint="Claude plans one panel per script beat, with a camera and a duration based on how long the line takes to say. You review and edit every panel before anything is rendered."
+          hint="The AI plans one panel per script beat, with a camera and a duration based on how long the line takes to say. You review and edit every panel before anything is rendered."
           action={
             <Button
               variant="primary"
               icon="wand"
               disabled={generate.isPending}
-              onClick={() => generate.mutate(undefined, { onError: fail })}
+              onClick={() => generate.mutate(ai, { onError: fail })}
             >
               {generate.isPending ? "Planning panels…" : "Plan storyboard from script"}
             </Button>
@@ -170,6 +259,68 @@ function Board({
               {playing === null ? "Play animatic" : "Stop"}
             </Button>
           </div>
+          {!locked && (
+            <div className="flex flex-wrap items-end gap-2.5 rounded-xl bg-s2 p-3">
+              <div className="flex min-w-[200px] flex-1 flex-col gap-1.5 text-xs font-medium text-t3">
+                Planning model
+                <AiModelSelect label="Planning model" />
+              </div>
+              <div className="flex min-w-[200px] flex-1 flex-col gap-1.5 text-xs font-medium text-t3">
+                Image model
+                {(models.data?.data.length ?? 0) > 0 ? (
+                  <Select
+                    label="Image model"
+                    variant="field"
+                    className="h-9 text-[13px]"
+                    value={imageModel}
+                    placeholder="Choose an image model"
+                    options={(models.data?.data ?? []).map((m) => ({
+                      value: m.id,
+                      label: m.likely ? m.label : `${m.label} (not an image model?)`,
+                    }))}
+                    onChange={setImageModel}
+                  />
+                ) : (
+                  <TextInput
+                    value={imageModel}
+                    onChange={(e) => setImageModel(e.target.value)}
+                    placeholder={models.isPending ? "Loading models…" : "Type the image model name"}
+                    className="h-9 bg-s1 text-[13px]"
+                  />
+                )}
+              </div>
+              <Button
+                size="sm"
+                icon="wand"
+                disabled={
+                  dirty ||
+                  running ||
+                  makeAllRun.isPending ||
+                  !imageModel.trim() ||
+                  panels.every((p) => p.keyframeAssetId)
+                }
+                onClick={makeAll}
+              >
+                {running
+                  ? `Making pictures… ${pics.data?.done ?? 0} of ${pics.data?.total ?? 0}`
+                  : "Make all pictures"}
+              </Button>
+              <span className="basis-full text-xs text-t3">
+                Every panel needs a picture before the storyboard can go to review. Make them with
+                ChatGPT (Codex) image generation or a custom endpoint from Integrations, Hermes, or
+                choose one you already have in Assets.
+                {dirty ? " Save your edits first." : ""}
+              </span>
+              {runError && !running && (
+                <span
+                  role="alert"
+                  className="basis-full text-xs text-red"
+                >
+                  {runError}
+                </span>
+              )}
+            </div>
+          )}
           {locked && (
             <p className="rounded-xl bg-s2 p-3 text-[13px] text-t2">
               This version is approved and locked. Create a new version to change panels.
@@ -236,7 +387,7 @@ function Board({
                 onClick={() => {
                   if (dirty && !window.confirm("Replace your unsaved panel edits with a new plan?"))
                     return;
-                  generate.mutate(undefined, {
+                  generate.mutate(ai, {
                     onSuccess: () => toast.success("Panels planned again from the script."),
                     onError: fail,
                   });
@@ -264,15 +415,16 @@ function Board({
                 )}
               >
                 <div className="flex flex-col items-center gap-1">
-                  <div
-                    className="grid aspect-[9/16] w-full place-items-center rounded-lg bg-s2 text-t3"
-                    title="No keyframe yet"
-                  >
-                    <Icon
-                      name="image"
-                      size={18}
-                    />
-                  </div>
+                  <Keyframe
+                    assetId={p.keyframeAssetId}
+                    n={i + 1}
+                    busy={pendingIds.has(p.id)}
+                  />
+                  {!p.keyframeAssetId && !pendingIds.has(p.id) && (
+                    <span className="text-center text-[10px] leading-tight text-amber">
+                      Needs a picture
+                    </span>
+                  )}
                   <span className="text-[11px] text-t3">{i + 1}</span>
                 </div>
                 <div className="flex min-w-0 flex-col gap-2">
@@ -293,6 +445,33 @@ function Board({
                     )}
                   />
                   <div className="flex flex-wrap items-center gap-2">
+                    {!locked && (
+                      <Button
+                        size="sm"
+                        icon="image"
+                        disabled={dirty || running || pendingIds.has(p.id) || !imageModel.trim()}
+                        onClick={() => picture(p.id)}
+                      >
+                        {pendingIds.has(p.id)
+                          ? "Making picture…"
+                          : p.keyframeAssetId
+                            ? "New picture"
+                            : "Make picture"}
+                      </Button>
+                    )}
+                    {!locked && !dirty && imageAssets.length > 0 && (
+                      <Select
+                        label={`Panel ${i + 1} picture from Assets`}
+                        variant="field"
+                        className="h-9 w-44 text-[13px]"
+                        value=""
+                        placeholder="Choose from Assets"
+                        options={imageAssets.map((a) => ({ value: a.id, label: a.name }))}
+                        onChange={(assetId) =>
+                          pick.mutate({ panelId: p.id, assetId }, { onError: fail })
+                        }
+                      />
+                    )}
                     <Select
                       label={`Panel ${i + 1} camera`}
                       variant="field"
@@ -359,7 +538,7 @@ function Board({
                         small
                         disabled={locked || p.locked || dirty || regen.isPending}
                         title={dirty ? "Save your changes first" : undefined}
-                        onClick={() => regen.mutate(p.id, { onError: fail })}
+                        onClick={() => regen.mutate({ panelId: p.id, ai }, { onError: fail })}
                       />
                       <IconButton
                         icon="trash"

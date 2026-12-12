@@ -44,7 +44,7 @@ export function AskBar() {
     if (!t || send.isPending) return;
     setText("");
     setSent(true);
-    send.mutate(t, { onError: (e) => toast.error(e.message) });
+    send.mutate({ text: t }, { onError: (e) => toast.error(e.message) });
   };
   const seg = path.split("/")[1] ?? "";
 

@@ -4,7 +4,6 @@ import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
 import { C } from "@/lib/pipeline-meta";
-import { useUi } from "@/lib/stores/ui-store";
 import { Button } from "@/components/button/button";
 import { Logo } from "@/components/icon/logo";
 import { BackLink } from "@/components/layout/back-link";
@@ -22,7 +21,6 @@ import { SearchInput } from "@/components/input/search-input";
 
 export function Integrations() {
   const { items, pending, error } = useItems();
-  const openModal = useUi((u) => u.openModal);
   const [tab, setTab] = useQueryState("tab", parseAsStringLiteral(TABS).withDefault("All"));
   const [selId, setSel] = useQueryState("open", parseAsString);
   const [query, setQuery] = useState("");
@@ -32,16 +30,7 @@ export function Integrations() {
     <>
       <PageHead
         title="Integrations"
-        subtitle="Connect the tools booq and the agent can use. Nothing here touches a real account in mock mode."
-        actions={
-          <Button
-            variant="primary"
-            icon="plus"
-            onClick={() => openModal("mcp")}
-          >
-            Add custom MCP
-          </Button>
-        }
+        subtitle="Connect the tools booq and the agent can use. Keys and sign-ins are stored on the server and never shown again."
       />
       <div className="flex flex-wrap items-center gap-2">
         <Tabs
