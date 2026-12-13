@@ -41,7 +41,7 @@ const normPlatforms = (list: z.infer<typeof TaskFields.publications>, before: Ta
 };
 
 type TaskRow = {
-  id: string; display_id: string; project_id: string; project_name: string; title: string; description: string; status: string; status_name: string | null; status_color: string | null; status_icon: string | null; status_group: StatusGroup | null; priority: Task["priority"];
+  id: string; display_id: string; project_id: string; project_name: string; project_display_id: string; title: string; description: string; status: string; status_name: string | null; status_color: string | null; status_icon: string | null; status_group: StatusGroup | null; priority: Task["priority"];
   assignee_id: string | null; assignee_name: string | null; assignees: { id: string; name: string }[] | string | null; due_date: string | Date | null; labels: string[]; topic: string; publications: TaskPublication[] | string | null; position: number; created_at: string | Date; updated_at: string | Date; completed_at: string | Date | null;
   attachments: number; comments: number;
   files: { id: string; name: string; kind: string; mime: string | null; size_label: string; storage_key: string }[] | string | null;
@@ -50,7 +50,7 @@ type TaskRow = {
 const day = (d: string | Date | null) => (d ? new Date(d).toISOString().slice(0, 10) : null);
 
 const TASK_SQL = `
-  select t.id, t.display_id, t.project_id, p.name as project_name, t.title, t.description, t.status, s.name as status_name, s.color as status_color, s.icon as status_icon, s.grp as status_group, t.priority, t.assignee_id, m.name as assignee_name,
+  select t.id, t.display_id, t.project_id, p.name as project_name, p.display_id as project_display_id, t.title, t.description, t.status, s.name as status_name, s.color as status_color, s.icon as status_icon, s.grp as status_group, t.priority, t.assignee_id, m.name as assignee_name,
          t.due_date, t.labels, t.topic, t.publications, t.position, t.created_at, t.updated_at, t.completed_at,
          (select coalesce(json_agg(json_build_object('id', am.id, 'name', am.name) order by ta.at, am.name), '[]'::json) from task_assignees ta join members am on am.id = ta.member_id where ta.task_id = t.id) as assignees,
          (select count(*)::int from task_assets x where x.task_id = t.id) as attachments,
@@ -60,7 +60,7 @@ const TASK_SQL = `
     left join task_statuses s on s.project_id = t.project_id and s.key = t.status`;
 
 const taskDto = (r: TaskRow): Task => ({
-  id: r.id, displayId: r.display_id, projectId: r.project_id, projectName: r.project_name, title: r.title, description: r.description, status: r.status, statusName: r.status_name ?? r.status, statusColor: r.status_color ?? "#6b7280", statusIcon: r.status_icon ?? "", statusGroup: r.status_group ?? "active", priority: r.priority,
+  id: r.id, displayId: r.display_id, projectId: r.project_id, projectName: r.project_name, projectDisplayId: r.project_display_id, title: r.title, description: r.description, status: r.status, statusName: r.status_name ?? r.status, statusColor: r.status_color ?? "#6b7280", statusIcon: r.status_icon ?? "", statusGroup: r.status_group ?? "active", priority: r.priority,
   assigneeId: r.assignee_id, assigneeName: r.assignee_name, assignees: typeof r.assignees === "string" ? JSON.parse(r.assignees) : (r.assignees ?? []), dueDate: day(r.due_date), labels: r.labels ?? [], topic: r.topic ?? "", publications: typeof r.publications === "string" ? JSON.parse(r.publications) : (r.publications ?? []), position: Number(r.position),
   attachments: r.attachments,
   files: (typeof r.files === "string" ? (JSON.parse(r.files) as Exclude<TaskRow["files"], string | null>) : (r.files ?? [])).map((f) => ({ assetId: f.id, name: f.name, kind: f.kind, mime: f.mime, sizeLabel: f.size_label, url: publicFileUrl(f.storage_key, 3600) })),
@@ -68,7 +68,7 @@ const taskDto = (r: TaskRow): Task => ({
 });
 
 async function taskRow(id: string, workspaceId: string): Promise<TaskRow> {
-  return one<TaskRow>(`${TASK_SQL} where t.id = $1 and t.workspace_id = $2`, [id, workspaceId], "Task");
+  return one<TaskRow>(`${TASK_SQL} where (t.id = $1 or lower(t.display_id) = lower($1)) and t.workspace_id = $2`, [id, workspaceId], "Task");
 }
 
 const projectDto = (r: Record<string, unknown>, statuses: TaskStatusDef[] = []): Project => ({
@@ -164,7 +164,7 @@ async function commentsOf(taskId: string): Promise<TaskComment[]> {
 
 export async function taskDetail(id: string, workspaceId: string): Promise<TaskDetail> {
   const r = await taskRow(id, workspaceId);
-  return { ...taskDto(r), commentList: await commentsOf(id), attachmentList: await attachmentsOf(id) };
+  return { ...taskDto(r), commentList: await commentsOf(r.id), attachmentList: await attachmentsOf(r.id) };
 }
 
 /** What the AI may read about a workspace's projects and tasks: a compact, real summary. */
