@@ -417,3 +417,37 @@ test("a workspace keeps its icon and colour", async () => {
   expect(r.body.color).toBe("#ef4444");
   expect((await call("PATCH", "/workspaces/w1", { color: "red" })).status).toBe(400);
 });
+
+test("a task keeps a topic, tags and where it was published", async () => {
+  const p = await call("POST", "/projects", { name: "Shorts series" });
+  const t = await call("POST", "/tasks", { projectId: p.body.id, title: "Selat Malaka", topic: "Geografi", labels: ["shorts"], publications: [{ platform: "YouTube", state: "planned" }, { platform: "YouTube", state: "planned" }] });
+  expect(t.body.topic).toBe("Geografi");
+  expect(t.body.labels).toEqual(["shorts"]);
+  expect(t.body.publications).toHaveLength(1);
+  expect(t.body.publications[0].at).toBeNull();
+  const live = await call("PATCH", `/tasks/${t.body.id}`, { publications: [{ platform: "YouTube", state: "published", url: "https://youtu.be/x" }, { platform: "TikTok", state: "planned" }] });
+  const at = live.body.publications.find((x: { platform: string }) => x.platform === "YouTube").at;
+  expect(at).not.toBeNull();
+  const again = await call("PATCH", `/tasks/${t.body.id}`, { publications: [{ platform: "YouTube", state: "published", url: "https://youtu.be/y" }] });
+  expect(again.body.publications[0].at).toBe(at);
+  expect(again.body.publications[0].url).toBe("https://youtu.be/y");
+  expect((await call("PATCH", `/tasks/${t.body.id}`, { publications: [{ platform: "Myspace", state: "planned" }] })).status).toBe(400);
+});
+
+test("the backfill gives old tasks a topic, tags and publications", async () => {
+  const d = await db();
+  const { MIGRATIONS } = await import("../src/lib/db/schema.ts");
+  await d.query("insert into shorts (id, workspace_id, display_id, title, series, stage, platforms, tags, created_by) values ('sh1','w1','S-1','Selat Malaka #Shorts #Geografi','Nusantara','Published','[\"TikTok\",\"YouTube\"]','[\"selat\"]','u1')");
+  const [proj] = await d.query<{ id: string }>("select id from projects limit 1");
+  await d.query("insert into tasks (id, workspace_id, project_id, display_id, title, source_short_id) values ('tbf1','w1',$1,'T-900','Arus Lintas #Shorts #Geografi','sh1'), ('tbf2','w1',$1,'T-901','Plain #Geografi #fyp #Shorts',null)", [proj!.id]);
+  const sql = MIGRATIONS.find((m) => m.id === "018_topics_publications")!.sql;
+  for (const s of sql.split(/;\s*\n/).map((x) => x.trim()).filter((x) => x && !/^(alter table|create index)/.test(x))) await d.query(s);
+  const [a] = await d.query<{ topic: string; labels: string[]; publications: { platform: string; state: string }[] }>("select topic, labels, publications from tasks where id = 'tbf1'");
+  expect(a!.topic).toBe("Nusantara");
+  expect(a!.labels).toEqual(["Shorts", "Geografi", "selat"]);
+  expect(a!.publications.map((x) => `${x.platform}:${x.state}`)).toEqual(["TikTok:published", "YouTube:published"]);
+  const [b] = await d.query<{ topic: string; labels: string[]; publications: unknown[] }>("select topic, labels, publications from tasks where id = 'tbf2'");
+  expect(b!.topic).toBe("Geografi");
+  expect(b!.labels).toEqual(["Geografi", "fyp", "Shorts"]);
+  expect(b!.publications).toEqual([]);
+});

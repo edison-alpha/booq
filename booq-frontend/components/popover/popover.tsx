@@ -34,7 +34,7 @@ export function Popover({ trigger, children, align = "start", width, onOpenChang
           // React events bubble through portals, so keep them away from a draggable row below.
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
-          className="dd z-[170] !bg-s1/85 backdrop-blur-xl"
+          className="dd z-[170] max-h-[min(70vh,540px)] overflow-y-auto !bg-s1/85 backdrop-blur-xl"
           style={{ width }}
         >
           {typeof children === "function" ? children(() => change(false)) : children}

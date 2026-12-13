@@ -4,13 +4,24 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useTaskActions } from "@/lib/api/projects";
 import { useMembers } from "@/lib/api/resources";
-import type { TaskPriority, TaskStatusDef } from "@/lib/api/types";
+import type { TaskPriority, TaskPublication, TaskStatusDef } from "@/lib/api/types";
 import { Button } from "@/components/button/button";
 import { Field } from "@/components/label/field";
 import { TextArea, TextInput } from "@/components/input/text-input";
 import { Modal } from "@/components/modal/modal";
-import { Select } from "@/components/select/select";
-import { PRIORITY } from "@/modules/Projects/utils/meta";
+import { PlatformPicker, TagsPicker, TopicPicker } from "@/modules/Projects/components/task-meta";
+import {
+  AssigneePicker,
+  DuePicker,
+  PriorityPicker,
+  StatusPicker,
+  type Patch,
+} from "@/modules/Projects/components/task-pickers";
+
+/** The pickers sit in a field-shaped box so they read as inputs inside a form. */
+function Box({ children }: { children: React.ReactNode }) {
+  return <div className="flex min-h-11 items-center rounded-2xl bg-s2 px-1.5">{children}</div>;
+}
 
 /** Fields for one task: used to create a task in a project. */
 export function TaskModal({
@@ -36,8 +47,28 @@ export function TaskModal({
     initialStatus ?? (statuses.find((x) => x.group === "active") ?? statuses[0])?.key ?? "",
   );
   const [priority, setPriority] = useState<TaskPriority>("medium");
-  const [assigneeId, setAssigneeId] = useState("");
-  const [dueDate, setDueDate] = useState("");
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
+  const [dueDate, setDueDate] = useState<string | null>(null);
+  const [topic, setTopic] = useState("");
+  const [labels, setLabels] = useState<string[]>([]);
+  const [publications, setPublications] = useState<TaskPublication[]>([]);
+
+  const current = statuses.find((s) => s.key === status) ?? statuses[0];
+  const people = assigneeIds.flatMap((id) => {
+    const m = members.data?.data.find((x) => x.id === id);
+    return m ? [{ id: m.id, name: m.name }] : [];
+  });
+
+  /** One handler for every picker: each one reports the field it changed. */
+  const change = (p: Patch) => {
+    if (p.status !== undefined) setStatus(p.status);
+    if (p.priority !== undefined) setPriority(p.priority);
+    if (p.assigneeIds !== undefined) setAssigneeIds(p.assigneeIds);
+    if (p.dueDate !== undefined) setDueDate(p.dueDate);
+    if (p.topic !== undefined) setTopic(p.topic);
+    if (p.labels !== undefined) setLabels(p.labels);
+    if (p.publications !== undefined) setPublications(p.publications);
+  };
 
   const save = () =>
     create.mutate(
@@ -47,15 +78,22 @@ export function TaskModal({
         description: description.trim(),
         status,
         priority,
-        assigneeId: assigneeId || null,
-        dueDate: dueDate || null,
+        assigneeIds,
+        dueDate,
+        topic,
+        labels,
+        publications,
       },
       {
         onSuccess: (t) => {
           toast.success(`${t.displayId} created.`);
           setTitle("");
           setDescription("");
-          setDueDate("");
+          setDueDate(null);
+          setTopic("");
+          setLabels([]);
+          setPublications([]);
+          setAssigneeIds([]);
           onOpenChange(false);
           onCreated?.(t.id);
         },
@@ -63,10 +101,7 @@ export function TaskModal({
       },
     );
 
-  const people = [
-    { value: "", label: "Unassigned" },
-    ...(members.data?.data ?? []).map((m) => ({ value: m.id, label: m.name })),
-  ];
+  const draft = { id: "draft", projectId };
 
   return (
     <Modal
@@ -120,44 +155,73 @@ export function TaskModal({
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Status">
-            <Select
-              label="Status"
-              variant="field"
-              value={status}
-              onChange={setStatus}
-              options={statuses.map((s) => ({ value: s.key, label: s.name }))}
-            />
+            <Box>
+              {current && (
+                <StatusPicker
+                  task={{
+                    ...draft,
+                    status: current.key,
+                    statusName: current.name,
+                    statusColor: current.color,
+                    statusIcon: current.icon,
+                    statusGroup: current.group,
+                  }}
+                  statuses={statuses}
+                  onChange={change}
+                />
+              )}
+            </Box>
           </Field>
           <Field label="Priority">
-            <Select
-              label="Priority"
-              variant="field"
-              value={priority}
-              onChange={setPriority}
-              options={PRIORITY.map((p) => ({ value: p.value, label: p.label }))}
-            />
+            <Box>
+              <PriorityPicker
+                task={{ ...draft, priority }}
+                onChange={change}
+                label
+              />
+            </Box>
           </Field>
           <Field label="Assignee">
-            <Select
-              label="Assignee"
-              variant="field"
-              value={assigneeId}
-              onChange={setAssigneeId}
-              options={people}
-            />
+            <Box>
+              <AssigneePicker
+                task={{ ...draft, assignees: people }}
+                onChange={change}
+              />
+            </Box>
           </Field>
-          <Field
-            label="Due date"
-            htmlFor="task-due"
-          >
-            <TextInput
-              id="task-due"
-              type="date"
-              value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
-            />
+          <Field label="Due date">
+            <Box>
+              <DuePicker
+                task={{ ...draft, dueDate, statusGroup: current?.group ?? "active" }}
+                onChange={change}
+              />
+            </Box>
+          </Field>
+          <Field label="Topic">
+            <Box>
+              <TopicPicker
+                task={{ ...draft, topic }}
+                onChange={change}
+              />
+            </Box>
+          </Field>
+          <Field label="Published on">
+            <Box>
+              <PlatformPicker
+                task={{ ...draft, publications }}
+                onChange={change}
+              />
+            </Box>
           </Field>
         </div>
+        <Field label="Tags">
+          <Box>
+            <TagsPicker
+              task={{ ...draft, labels }}
+              onChange={change}
+            />
+          </Box>
+        </Field>
       </form>
     </Modal>
   );

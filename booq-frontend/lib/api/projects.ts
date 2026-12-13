@@ -15,6 +15,7 @@ import type {
   TaskComment,
   TaskDetail,
   TaskPriority,
+  TaskPublication,
   TaskStatus,
 } from "./types";
 
@@ -104,6 +105,8 @@ export type TaskInput = {
   assigneeIds?: string[];
   dueDate?: string | null;
   labels?: string[];
+  topic?: string;
+  publications?: TaskPublication[];
 };
 
 export function useTaskActions() {

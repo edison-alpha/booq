@@ -20,7 +20,11 @@ import { FileViewer, fileType } from "@/components/media/file-viewer";
 import { cn } from "@/lib/cn";
 import { Icon } from "@/components/icon/icon";
 import { Avatar } from "@/components/avatar/avatar";
+import { Popover } from "@/components/popover/popover";
+import { ColorChoices, IconChoices } from "@/modules/Projects/components/status-manager";
+import { PlatformMarks } from "@/components/icon/platform-marks";
 import { PriorityFlag, StatusPill } from "@/modules/Projects/components/badges";
+import { TagRow } from "@/modules/Projects/components/task-meta";
 import { STATUS_COLORS, GROUPS, dueLabel } from "@/modules/Projects/utils/meta";
 import { placeTask, taskFirst } from "@/modules/Projects/utils/reorder";
 
@@ -173,6 +177,22 @@ export function TaskCard({
           total={task.attachments}
         />
       )}
+      {(task.topic || task.labels.length > 0 || task.publications.length > 0) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {task.topic && (
+            <span
+              title={`Topic: ${task.topic}`}
+              className="max-w-[140px] truncate rounded-md bg-blue/15 px-1.5 text-[11.5px] leading-5 text-blue2"
+            >
+              {task.topic}
+            </span>
+          )}
+          <TagRow tags={task.labels} />
+          <span className="ml-auto">
+            <PlatformMarks publications={task.publications} />
+          </span>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2 text-xs text-t3">
         <PriorityFlag priority={task.priority} />
         {due && (
@@ -241,6 +261,56 @@ function DragCard({ task, onOpen }: { task: Task; onOpen: () => void }) {
   );
 }
 
+/** Rename a status and change its colour and icon without leaving the board. */
+function ColumnEditor({ status }: { status: TaskStatusDef }) {
+  const { update } = useStatusActions();
+  const save = (patch: { name?: string; color?: string; icon?: string }) =>
+    update.mutate({ id: status.id, ...patch }, { onError: (e) => toast.error(e.message) });
+  return (
+    <Popover
+      width={300}
+      trigger={
+        <button
+          type="button"
+          aria-label={`Edit ${status.name}`}
+          className="grid size-7 place-items-center rounded-full text-t2 outline-none hover:bg-s2 focus-visible:ring-2 focus-visible:ring-blue2"
+        >
+          <Icon
+            name="more"
+            size={16}
+          />
+        </button>
+      }
+    >
+      <div className="flex flex-col gap-2 p-1">
+        <input
+          key={status.name}
+          defaultValue={status.name}
+          maxLength={40}
+          aria-label="Status name"
+          onBlur={(e) => {
+            const v = e.target.value.trim();
+            if (v && v !== status.name) save({ name: v });
+            else e.target.value = status.name;
+          }}
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          className="h-9 rounded-xl bg-s2 px-3 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-blue2"
+        />
+        <ColorChoices
+          value={status.color}
+          onPick={(color) => save({ color })}
+        />
+        <IconChoices
+          value={status.icon}
+          color={status.color}
+          group={status.group}
+          onPick={(icon) => save({ icon })}
+        />
+      </div>
+    </Popover>
+  );
+}
+
 function Column({
   status,
   tasks,
@@ -257,6 +327,8 @@ function Column({
     <section
       ref={setNodeRef}
       aria-label={status.name}
+      // The column takes the status colour as a soft wash; the cards inside stay neutral.
+      style={{ backgroundImage: `linear-gradient(${status.color}1f, ${status.color}1f)` }}
       className={cn(
         "flex min-h-40 w-[290px] shrink-0 flex-col gap-2.5 rounded-3xl bg-s1 p-3 transition-colors",
         isOver && "ring-2 ring-white/40",
@@ -270,6 +342,7 @@ function Column({
           group={status.group}
         />
         <span className="flex-1 text-xs text-t3">{tasks.length}</span>
+        <ColumnEditor status={status} />
         <button
           type="button"
           aria-label={`Add a task to ${status.name}`}

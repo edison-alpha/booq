@@ -160,6 +160,7 @@ export function Project({ id }: { id: string }) {
                 <TaskToolbar
                   view={taskView}
                   onChange={setTaskView}
+                  tasks={list}
                 />
               )}
               <Button

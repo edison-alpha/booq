@@ -441,7 +441,7 @@ export function buildServer() {
       if (search) p.set("q", search);
       if (mine) p.set("mine", "1");
       const r = await api<{ data: Record<string, unknown>[] }>("GET", `/tasks?${p}`);
-      return r.data.map((t) => ({ id: t.displayId, title: t.title, project: t.projectName, status: t.status, priority: t.priority, assignee: t.assigneeName, due: t.dueDate, labels: t.labels, attachments: t.attachments, comments: t.comments }));
+      return r.data.map((t) => ({ id: t.displayId, title: t.title, project: t.projectName, status: t.status, priority: t.priority, assignee: t.assigneeName, due: t.dueDate, labels: t.labels, topic: t.topic, publications: t.publications, attachments: t.attachments, comments: t.comments }));
     }),
   );
 
@@ -455,17 +455,17 @@ export function buildServer() {
     "create_task",
     {
       description: "Create a task in a project.",
-      inputSchema: { project: z.string().describe("Project name or id like P-1."), title: z.string().min(1), description: z.string().optional(), status: z.string().optional().describe(STATUS_NOTE), priority: z.enum(PRIORITIES).optional(), assignee: z.string().optional().describe("Member name or email."), dueDate: date.optional(), labels: z.array(z.string()).optional() },
+      inputSchema: { project: z.string().describe("Project name or id like P-1."), title: z.string().min(1), description: z.string().optional(), status: z.string().optional().describe(STATUS_NOTE), priority: z.enum(PRIORITIES).optional(), assignee: z.string().optional().describe("Member name or email."), dueDate: date.optional(), labels: z.array(z.string()).optional().describe("Tags."), topic: z.string().optional().describe("Groups related tasks, for example a series.") },
     },
-    tool(async ({ project, assignee, ...rest }: { project: string; assignee?: string; title: string; description?: string; status?: string; priority?: string; dueDate?: string; labels?: string[] }) =>
+    tool(async ({ project, assignee, ...rest }: { project: string; assignee?: string; title: string; description?: string; status?: string; priority?: string; dueDate?: string; labels?: string[]; topic?: string }) =>
       api("POST", "/tasks", { ...rest, projectId: await projectId(project), ...(assignee ? { assigneeId: await memberId(assignee) } : {}) })),
   );
 
   server.registerTool(
     "update_task",
     {
-      description: "Change a task: title, description, status, priority, assignee ('none' clears it), due date ('none' clears it), labels, or move it to another project.",
-      inputSchema: { id: taskRef, title: z.string().optional(), description: z.string().optional(), status: z.string().optional().describe(STATUS_NOTE), priority: z.enum(PRIORITIES).optional(), assignee: z.string().optional(), dueDate: z.string().optional(), labels: z.array(z.string()).optional(), project: z.string().optional() },
+      description: "Change a task: title, description, status, priority, assignee ('none' clears it), due date ('none' clears it), labels, topic, where it is published, or move it to another project.",
+      inputSchema: { id: taskRef, title: z.string().optional(), description: z.string().optional(), status: z.string().optional().describe(STATUS_NOTE), priority: z.enum(PRIORITIES).optional(), assignee: z.string().optional(), dueDate: z.string().optional(), labels: z.array(z.string()).optional(), topic: z.string().optional().describe("Groups related tasks. Empty string clears it."), publications: z.array(z.object({ platform: z.enum(["TikTok", "Instagram", "YouTube", "Facebook", "Threads", "X"]), state: z.enum(["planned", "published"]), url: z.string().optional() })).optional().describe("Where this content is planned or live. Replaces the whole list."), project: z.string().optional() },
     },
     tool(async ({ id, assignee, dueDate, project, ...rest }: { id: string; assignee?: string; dueDate?: string; project?: string; [k: string]: unknown }) =>
       api("PATCH", `/tasks/${await taskId(id)}`, {

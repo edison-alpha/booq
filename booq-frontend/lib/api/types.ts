@@ -513,6 +513,15 @@ export interface TaskAssignee {
   name: string;
 }
 
+/** Where a task's content is going or has gone: planned, or published (with an optional link). */
+export interface TaskPublication {
+  platform: Platform;
+  state: "planned" | "published";
+  url: string;
+  /** When it went live. Null while planned. */
+  at: string | null;
+}
+
 export interface Task {
   id: string;
   displayId: string;
@@ -531,7 +540,11 @@ export interface Task {
   assigneeName: string | null;
   assignees: TaskAssignee[];
   dueDate: string | null;
+  /** Tags: free words that cut across projects. */
   labels: string[];
+  /** One topic groups related tasks, for example a series. Empty for none. */
+  topic: string;
+  publications: TaskPublication[];
   position: number;
   attachments: number;
   /** The first stored files, for thumbnails on cards. The full list is on the task detail. */

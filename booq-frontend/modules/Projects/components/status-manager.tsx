@@ -14,7 +14,7 @@ import { Modal } from "@/components/modal/modal";
 import { Select } from "@/components/select/select";
 import { GROUPS, STATUS_COLORS } from "@/modules/Projects/utils/meta";
 
-function ColorChoices({ value, onPick }: { value: string; onPick: (c: string) => void }) {
+export function ColorChoices({ value, onPick }: { value: string; onPick: (c: string) => void }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-s2 px-3 py-2.5">
       {STATUS_COLORS.map((c) => (
@@ -45,7 +45,7 @@ function ColorChoices({ value, onPick }: { value: string; onPick: (c: string) =>
   );
 }
 
-function IconChoices({
+export function IconChoices({
   value,
   color,
   group,

@@ -585,4 +585,43 @@ alter table workspaces add column icon text not null default '';
 alter table workspaces add column color text not null default '#2563eb';
 `,
   },
+  {
+    id: "018_topics_publications",
+    // Topic groups tasks, publications trace where a task went live. Existing tasks are filled from what they already carry:
+    // the short they came from (series, platforms, published posts, tags) and the hashtags in their titles.
+    sql: `
+alter table tasks add column topic text not null default '';
+alter table tasks add column publications jsonb not null default '[]';
+update tasks t set publications = coalesce((
+  select jsonb_agg(jsonb_build_object(
+    'platform', p.platform,
+    'state', case when s.stage = 'Published' or exists (select 1 from posts po where po.short_id = s.id and po.platform = p.platform and po.status = 'published') then 'published' else 'planned' end,
+    'url', '',
+    'at', (select to_char(max(po.published_at) at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') from posts po where po.short_id = s.id and po.platform = p.platform and po.status = 'published')
+  ))
+  from shorts s, jsonb_array_elements_text(s.platforms) as p(platform)
+  where s.id = t.source_short_id
+), '[]'::jsonb) where t.source_short_id is not null;
+update tasks t set labels = coalesce((
+  select jsonb_agg(d.l order by d.o) from (
+    select u.l, u.o from (
+      select distinct on (lower(c.l)) c.l, c.o from (
+        select a.l, a.o from jsonb_array_elements_text(t.labels) with ordinality as a(l, o)
+        union all
+        select r.m[1], 100 + r.n from regexp_matches(t.title, '#([[:alnum:]_]+)', 'g') with ordinality as r(m, n)
+        union all
+        select b.l, 200 + b.o from shorts s, jsonb_array_elements_text(s.tags) with ordinality as b(l, o) where s.id = t.source_short_id
+      ) c where length(c.l) between 1 and 30 order by lower(c.l), c.o
+    ) u order by u.o limit 10
+  ) d
+), '[]'::jsonb);
+update tasks t set topic = coalesce(
+  nullif(trim((select s.series from shorts s where s.id = t.source_short_id)), ''),
+  (select r.m[1] from regexp_matches(t.title, '#([[:alnum:]_]+)', 'g') with ordinality as r(m, n)
+    where lower(r.m[1]) not in ('shorts', 'short', 'fyp', 'foryou', 'foryoupage', 'viral', 'reels', 'tiktok', 'youtube', 'trending') order by r.n limit 1),
+  ''
+) where t.topic = '';
+create index tasks_topic on tasks (project_id, topic);
+`,
+  },
 ];

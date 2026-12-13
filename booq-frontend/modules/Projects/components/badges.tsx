@@ -1,6 +1,5 @@
 import type { StatusGroup, TaskPriority } from "@/lib/api/types";
 import { StatusGlyph } from "@/components/icon/status-glyph";
-import { Icon } from "@/components/icon/icon";
 import { priorityOf } from "@/modules/Projects/utils/meta";
 
 /** A status with the colour its project gave it. */
@@ -41,7 +40,36 @@ export function StatusPill({
   );
 }
 
-/** A flag in the colour of the priority, with the name beside it when `label` is set. */
+const BARS: Record<TaskPriority, number> = { low: 1, medium: 2, high: 3, urgent: 4 };
+
+/** Signal strength: the more urgent the task, the more bars are lit. */
+export function SignalBars({ priority, size = 14 }: { priority: TaskPriority; size?: number }) {
+  const lit = BARS[priority];
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 14 14"
+      fill="currentColor"
+      aria-hidden
+      className="shrink-0"
+    >
+      {[0, 1, 2, 3].map((i) => (
+        <rect
+          key={i}
+          x={i * 3.6}
+          y={13 - (i + 1) * 3}
+          width={2.4}
+          height={(i + 1) * 3}
+          rx={0.8}
+          opacity={i < lit ? 1 : 0.25}
+        />
+      ))}
+    </svg>
+  );
+}
+
+/** Signal bars in the colour of the priority, with the name beside it when `label` is set. */
 export function PriorityFlag({ priority, label }: { priority: TaskPriority; label?: boolean }) {
   const p = priorityOf(priority);
   return (
@@ -50,10 +78,7 @@ export function PriorityFlag({ priority, label }: { priority: TaskPriority; labe
       style={{ color: p.color }}
       title={`${p.label} priority`}
     >
-      <Icon
-        name="flag"
-        size={14}
-      />
+      <SignalBars priority={priority} />
       {label ? p.label : <span className="sr-only">{p.label} priority</span>}
     </span>
   );

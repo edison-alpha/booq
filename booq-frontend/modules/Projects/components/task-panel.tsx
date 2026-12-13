@@ -16,6 +16,7 @@ import { FileViewer, fileType } from "@/components/media/file-viewer";
 import { ConfirmDialog } from "@/components/modal/confirm-dialog";
 import { FullModal } from "@/components/modal/full-modal";
 import { StatusPill } from "@/modules/Projects/components/badges";
+import { PlatformPicker, TagsPicker, TopicPicker } from "@/modules/Projects/components/task-meta";
 import { ReviewCard } from "@/modules/Projects/components/review-card";
 import { isFinished } from "@/modules/Projects/utils/meta";
 import {
@@ -340,7 +341,16 @@ function Fields({ t, statuses }: { t: TaskDetail; statuses: TaskStatusDef[] }) {
         <Prop label="Due date">
           <DuePicker task={t} />
         </Prop>
+        <Prop label="Topic">
+          <TopicPicker task={t} />
+        </Prop>
+        <Prop label="Published on">
+          <PlatformPicker task={t} />
+        </Prop>
       </div>
+      <Prop label="Tags">
+        <TagsPicker task={t} />
+      </Prop>
       <Prop label="Description">
         <TextArea
           aria-label="Description"

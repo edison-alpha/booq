@@ -16,6 +16,7 @@ import { Icon } from "@/components/icon/icon";
 import { DropdownMenu } from "@/components/dropdown/dropdown-menu";
 import { ConfirmDialog } from "@/components/modal/confirm-dialog";
 import { useTaskActions } from "@/lib/api/projects";
+import { PlatformPicker, TagRow } from "@/modules/Projects/components/task-meta";
 import type { Task, TaskStatusDef } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import {
@@ -35,7 +36,7 @@ export type TaskGroup = {
 };
 
 /** Status and name, assignee, due date, priority, more. */
-const COLS = "grid-cols-[minmax(220px,1fr)_150px_120px_64px_32px]";
+const COLS = "grid-cols-[minmax(220px,1fr)_110px_150px_120px_64px_32px]";
 
 /** Actions for one task, opened from the row's more button. */
 export function TaskMenu({
@@ -87,6 +88,7 @@ export function TaskMenu({
                   assigneeId: task.assigneeId,
                   dueDate: task.dueDate,
                   labels: task.labels,
+                  topic: task.topic,
                 },
                 {
                   onSuccess: (t) => toast.success(`${t.displayId} created.`),
@@ -204,6 +206,17 @@ function Row({
           <span className="shrink-0 text-[11.5px] text-t3">{t.displayId}</span>
           <span className={cn("truncate text-sm", done && "text-t3 line-through")}>{t.title}</span>
           {showProject && <span className="shrink-0 text-xs text-t3">{t.projectName}</span>}
+          {t.topic && (
+            <span
+              title={`Topic: ${t.topic}`}
+              className="hidden max-w-[110px] shrink-0 items-center gap-1 truncate rounded-md bg-blue/15 px-1.5 text-[11.5px] leading-5 text-blue2 lg:inline-flex"
+            >
+              {t.topic}
+            </span>
+          )}
+          <span className="hidden lg:inline-flex">
+            <TagRow tags={t.labels} />
+          </span>
           {t.attachments > 0 && (
             <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-t3">
               <Icon
@@ -223,6 +236,12 @@ function Row({
             </span>
           )}
         </button>
+      </div>
+      <div className="min-w-0">
+        <PlatformPicker
+          task={t}
+          compact
+        />
       </div>
       <div className="min-w-0">
         <AssigneePicker task={t} />
@@ -350,7 +369,7 @@ export function TaskList({
       onDragCancel={() => setDragging(null)}
     >
       <div className="overflow-x-auto rounded-3xl bg-s1 p-2">
-        <div className="min-w-[680px]">
+        <div className="min-w-[780px]">
           <div
             className={cn(
               "grid items-center gap-2 border-b border-line py-2 pl-5 pr-3 text-xs font-medium text-t3",
@@ -358,6 +377,7 @@ export function TaskList({
             )}
           >
             <span className="pl-9">Name</span>
+            <span className="px-2">Published</span>
             <span className="px-2">Assignee</span>
             <span className="px-2">Due date</span>
             <span className="px-2">Priority</span>

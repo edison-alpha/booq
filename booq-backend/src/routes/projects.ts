@@ -1,6 +1,6 @@
 import type { AnyElysia } from "elysia";
 import { z } from "zod";
-import { STATUS_GROUPS, TASK_PRIORITIES, type Project, type ProjectDoc, type ProjectFile, type StatusGroup, type TaskStatusDef, type Task, type TaskAttachment, type TaskComment, type TaskDetail, type VideoReview } from "@booq/api-types";
+import { PLATFORMS, STATUS_GROUPS, TASK_PRIORITIES, type Project, type ProjectDoc, type ProjectFile, type StatusGroup, type TaskStatusDef, type Task, type TaskAttachment, type TaskComment, type TaskDetail, type TaskPublication, type VideoReview } from "@booq/api-types";
 import { withAi } from "../lib/ai/choice.ts";
 import { invalid, notFound } from "../lib/errors.ts";
 import { iso, newId, noContent, parse } from "../lib/http.ts";
@@ -27,11 +27,22 @@ const TaskFields = {
   assigneeIds: z.array(z.string()).max(20),
   dueDate: Date10.nullable(),
   labels: z.array(z.string().trim().min(1).max(30)).max(10),
+  topic: z.string().trim().max(40),
+  publications: z.array(z.object({ platform: z.enum(PLATFORMS), state: z.enum(["planned", "published"]), url: z.string().trim().max(500).default(""), at: z.string().nullable().optional() })).max(PLATFORMS.length),
+};
+
+const normPlatforms = (list: z.infer<typeof TaskFields.publications>, before: TaskPublication[] = []): TaskPublication[] => {
+  const seen = new Set<string>();
+  return list.filter((p) => !seen.has(p.platform) && seen.add(p.platform)).map((p) => ({
+    platform: p.platform, state: p.state, url: p.url,
+    // The time it went live is kept when it was already live; a first publish takes the given time or now.
+    at: p.state === "published" ? (before.find((b) => b.platform === p.platform && b.state === "published")?.at ?? p.at ?? new Date().toISOString()) : null,
+  }));
 };
 
 type TaskRow = {
   id: string; display_id: string; project_id: string; project_name: string; title: string; description: string; status: string; status_name: string | null; status_color: string | null; status_icon: string | null; status_group: StatusGroup | null; priority: Task["priority"];
-  assignee_id: string | null; assignee_name: string | null; assignees: { id: string; name: string }[] | string | null; due_date: string | Date | null; labels: string[]; position: number; created_at: string | Date; updated_at: string | Date; completed_at: string | Date | null;
+  assignee_id: string | null; assignee_name: string | null; assignees: { id: string; name: string }[] | string | null; due_date: string | Date | null; labels: string[]; topic: string; publications: TaskPublication[] | string | null; position: number; created_at: string | Date; updated_at: string | Date; completed_at: string | Date | null;
   attachments: number; comments: number;
   files: { id: string; name: string; kind: string; mime: string | null; size_label: string; storage_key: string }[] | string | null;
 };
@@ -40,7 +51,7 @@ const day = (d: string | Date | null) => (d ? new Date(d).toISOString().slice(0,
 
 const TASK_SQL = `
   select t.id, t.display_id, t.project_id, p.name as project_name, t.title, t.description, t.status, s.name as status_name, s.color as status_color, s.icon as status_icon, s.grp as status_group, t.priority, t.assignee_id, m.name as assignee_name,
-         t.due_date, t.labels, t.position, t.created_at, t.updated_at, t.completed_at,
+         t.due_date, t.labels, t.topic, t.publications, t.position, t.created_at, t.updated_at, t.completed_at,
          (select coalesce(json_agg(json_build_object('id', am.id, 'name', am.name) order by ta.at, am.name), '[]'::json) from task_assignees ta join members am on am.id = ta.member_id where ta.task_id = t.id) as assignees,
          (select count(*)::int from task_assets x where x.task_id = t.id) as attachments,
          (select coalesce(json_agg(f order by f.at), '[]'::json) from (select a.id, a.name, a.kind, a.mime, a.size_label, a.storage_key, x.created_at as at from task_assets x join assets a on a.id = x.asset_id where x.task_id = t.id and a.storage_key is not null order by x.created_at limit 12) f) as files,
@@ -50,7 +61,7 @@ const TASK_SQL = `
 
 const taskDto = (r: TaskRow): Task => ({
   id: r.id, displayId: r.display_id, projectId: r.project_id, projectName: r.project_name, title: r.title, description: r.description, status: r.status, statusName: r.status_name ?? r.status, statusColor: r.status_color ?? "#6b7280", statusIcon: r.status_icon ?? "", statusGroup: r.status_group ?? "active", priority: r.priority,
-  assigneeId: r.assignee_id, assigneeName: r.assignee_name, assignees: typeof r.assignees === "string" ? JSON.parse(r.assignees) : (r.assignees ?? []), dueDate: day(r.due_date), labels: r.labels ?? [], position: Number(r.position),
+  assigneeId: r.assignee_id, assigneeName: r.assignee_name, assignees: typeof r.assignees === "string" ? JSON.parse(r.assignees) : (r.assignees ?? []), dueDate: day(r.due_date), labels: r.labels ?? [], topic: r.topic ?? "", publications: typeof r.publications === "string" ? JSON.parse(r.publications) : (r.publications ?? []), position: Number(r.position),
   attachments: r.attachments,
   files: (typeof r.files === "string" ? (JSON.parse(r.files) as Exclude<TaskRow["files"], string | null>) : (r.files ?? [])).map((f) => ({ assetId: f.id, name: f.name, kind: f.kind, mime: f.mime, sizeLabel: f.size_label, url: publicFileUrl(f.storage_key, 3600) })),
   comments: r.comments, createdAt: iso(r.created_at), updatedAt: iso(r.updated_at), completedAt: r.completed_at ? iso(r.completed_at) : null,
@@ -177,6 +188,8 @@ const NewTask = z.object({
   assigneeIds: TaskFields.assigneeIds.optional(),
   dueDate: TaskFields.dueDate.default(null),
   labels: TaskFields.labels.default([]),
+  topic: TaskFields.topic.default(""),
+  publications: TaskFields.publications.default([]),
 });
 
 const TaskPatch = z.object({ projectId: z.string().optional(), position: z.number().optional() }).extend(Object.fromEntries(Object.entries(TaskFields).map(([k, s]) => [k, (s as z.ZodType).optional()])));
@@ -189,9 +202,9 @@ export async function createTask(workspaceId: string, userId: string, v: z.infer
   const id = newId();
   const [pos] = await q<{ p: number }>("select coalesce(max(position), 0) + 1 as p from tasks where project_id = $1 and status = $2", [v.projectId, st.key]);
   await q(
-    `insert into tasks (id, workspace_id, project_id, display_id, title, description, status, priority, assignee_id, due_date, labels, position, completed_at, created_by)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14)`,
-    [id, workspaceId, v.projectId, await nextId("tasks", "T", workspaceId), v.title, v.description, st.key, v.priority, people[0] ?? null, v.dueDate, json(v.labels), pos!.p, finished(st.group) ? new Date().toISOString() : null, userId],
+    `insert into tasks (id, workspace_id, project_id, display_id, title, description, status, priority, assignee_id, due_date, labels, position, completed_at, created_by, topic, publications)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14,$15,$16::jsonb)`,
+    [id, workspaceId, v.projectId, await nextId("tasks", "T", workspaceId), v.title, v.description, st.key, v.priority, people[0] ?? null, v.dueDate, json(v.labels), pos!.p, finished(st.group) ? new Date().toISOString() : null, userId, v.topic, json(normPlatforms(v.publications))],
   );
   await syncAssignees(id, people);
   return taskDto(await taskRow(id, workspaceId));
@@ -226,6 +239,8 @@ export async function updateTask(workspaceId: string, id: string, v: z.infer<typ
     if (k in f && f[k] !== undefined) add(col, f[k]);
   if (f.dueDate !== undefined) add("due_alert", "");
   if (f.labels) add("labels", json(f.labels), "::jsonb");
+  if (f.topic !== undefined) add("topic", f.topic);
+  if (f.publications) add("publications", json(normPlatforms(f.publications, typeof cur.publications === "string" ? JSON.parse(cur.publications) : (cur.publications ?? []))), "::jsonb");
   if (f.status && group && f.status !== cur.status) sets.push(finished(group) ? "completed_at = now()" : "completed_at = null");
   if (sets.length) await q(`update tasks set ${sets.join(", ")}, updated_at = now() where id = $1`, vals);
   if (people) await syncAssignees(id, people);
@@ -287,7 +302,7 @@ async function findMember(workspaceId: string, ref: string, userId: string) {
   return m ?? null;
 }
 
-const taskLine = (t: Task) => ({ id: t.displayId, title: t.title, project: t.projectName, status: t.status, priority: t.priority, assignee: t.assigneeName, due: t.dueDate, attachments: t.attachments, comments: t.comments });
+const taskLine = (t: Task) => ({ id: t.displayId, title: t.title, topic: t.topic, tags: t.labels, publishedOn: t.publications.filter((p) => p.state === "published").map((p) => p.platform), project: t.projectName, status: t.status, priority: t.priority, assignee: t.assigneeName, due: t.dueDate, attachments: t.attachments, comments: t.comments });
 const byRef = async (ws: string, ref: string) => {
   const [r] = await q<{ id: string }>("select id from tasks where workspace_id = $1 and (id = $2 or lower(display_id) = lower($2))", [ws, ref.trim()]);
   return r?.id ?? null;
@@ -306,14 +321,14 @@ export const PM_TOOLS = [
     description: "Create a task in a project. It is saved at once, so only do it when the user asked for it or agreed to it.",
     input_schema: {
       type: "object",
-      properties: { project: { type: "string", description: "Project name or id like P-1." }, title: { type: "string" }, description: { type: "string" }, status: { type: "string" }, priority: { type: "string", description: "low, medium, high or urgent" }, assignee: { type: "string", description: "Member name, email or \"me\"." }, due_date: { type: "string", description: "YYYY-MM-DD" } },
+      properties: { project: { type: "string", description: "Project name or id like P-1." }, title: { type: "string" }, description: { type: "string" }, status: { type: "string" }, priority: { type: "string", description: "low, medium, high or urgent" }, assignee: { type: "string", description: "Member name, email or \"me\"." }, due_date: { type: "string", description: "YYYY-MM-DD" }, topic: { type: "string", description: "Groups related tasks, for example a series." }, labels: { type: "array", items: { type: "string" }, description: "Tags." } },
       required: ["project", "title"],
     },
   },
   {
     name: "update_task",
     description: "Change a task: status, priority, assignee, due date, title or description. Saved at once.",
-    input_schema: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, description: { type: "string" }, status: { type: "string" }, priority: { type: "string" }, assignee: { type: "string", description: "Member name, email, \"me\" or \"none\"." }, due_date: { type: "string", description: "YYYY-MM-DD or \"none\"" } }, required: ["id"] },
+    input_schema: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, description: { type: "string" }, status: { type: "string" }, priority: { type: "string" }, assignee: { type: "string", description: "Member name, email, \"me\" or \"none\"." }, due_date: { type: "string", description: "YYYY-MM-DD or \"none\"" }, topic: { type: "string" }, labels: { type: "array", items: { type: "string" } }, published_on: { type: "array", items: { type: "string" }, description: "Platforms the content is now live on: TikTok, Instagram, YouTube, Facebook, Threads or X." } }, required: ["id"] },
   },
   { name: "comment_task", description: "Add a comment to a task.", input_schema: { type: "object", properties: { id: { type: "string" }, body: { type: "string" } }, required: ["id", "body"] } },
   {
@@ -368,7 +383,7 @@ export async function runPmTool(workspaceId: string, user: { id: string; name: s
       if (!m) return fail("No member with that name or email.");
       assigneeId = m.id;
     }
-    const v = NewTask.safeParse({ projectId: p.id, title: input.title, description: input.description ?? "", status: input.status, priority: input.priority ?? "medium", assigneeId, dueDate: input.due_date ?? null });
+    const v = NewTask.safeParse({ projectId: p.id, title: input.title, description: input.description ?? "", status: input.status, priority: input.priority ?? "medium", assigneeId, dueDate: input.due_date ?? null, topic: input.topic ?? "", labels: input.labels ?? [] });
     if (!v.success) return fail(v.error.issues[0]?.message ?? "Invalid task.");
     const t = await createTask(workspaceId, user.id, v.data);
     return { text: `Created ${t.displayId} "${t.title}" in ${t.projectName}.`, detail: `created ${t.displayId}` };
@@ -377,7 +392,14 @@ export async function runPmTool(workspaceId: string, user: { id: string; name: s
     const id = await byRef(workspaceId, String(input.id ?? ""));
     if (!id) return fail("No task with that id.");
     const patch: Record<string, unknown> = {};
-    for (const k of ["title", "description", "status", "priority"]) if (input[k] !== undefined) patch[k] = input[k];
+    for (const k of ["title", "description", "status", "priority", "topic", "labels"]) if (input[k] !== undefined) patch[k] = input[k];
+    if (Array.isArray(input.published_on)) {
+      const cur = await taskRow(id, workspaceId);
+      const have: TaskPublication[] = typeof cur.publications === "string" ? JSON.parse(cur.publications) : (cur.publications ?? []);
+      const live = input.published_on.map((p: unknown) => PLATFORMS.find((x) => x.toLowerCase() === String(p).toLowerCase())).filter(Boolean) as TaskPublication["platform"][];
+      const keep = have.filter((h) => !live.includes(h.platform));
+      patch.publications = [...keep, ...live.map((platform) => ({ platform, state: "published" as const, url: have.find((h) => h.platform === platform)?.url ?? "" }))];
+    }
     if (input.due_date !== undefined) patch.dueDate = input.due_date === "none" ? null : input.due_date;
     if (input.assignee !== undefined) {
       if (input.assignee === "none") patch.assigneeId = null;

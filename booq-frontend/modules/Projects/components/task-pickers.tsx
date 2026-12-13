@@ -13,14 +13,17 @@ import { useTaskActions } from "@/lib/api/projects";
 import { useMembers } from "@/lib/api/resources";
 import type { StatusGroup, Task, TaskAssignee, TaskPriority, TaskStatusDef } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
+import { SignalBars } from "@/modules/Projects/components/badges";
 import { PRIORITY, dueLabel, priorityOf } from "@/modules/Projects/utils/meta";
 
-type Patch = Partial<Pick<Task, "status" | "priority" | "assigneeId" | "dueDate">> & {
+export type Patch = Partial<
+  Pick<Task, "status" | "priority" | "assigneeId" | "dueDate" | "topic" | "labels" | "publications">
+> & {
   assigneeIds?: string[];
 };
 
 /** Updates a stored task. Pass `onChange` instead to edit a draft that is not saved yet. */
-function useApply(task: Pick<Task, "id">, onChange?: (p: Patch) => void) {
+export function useApply(task: Pick<Task, "id">, onChange?: (p: Patch) => void) {
   const { update } = useTaskActions();
   return (patch: Patch) =>
     onChange
@@ -52,10 +55,7 @@ export function StatusIcon({
 export function PriorityGlyph({ priority }: { priority: TaskPriority }) {
   return (
     <span style={{ color: priorityOf(priority).color }}>
-      <Icon
-        name="flag"
-        size={15}
-      />
+      <SignalBars priority={priority} />
     </span>
   );
 }
