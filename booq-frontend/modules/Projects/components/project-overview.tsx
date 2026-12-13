@@ -68,6 +68,8 @@ export function ProjectOverview({
                 <StatusPill
                   name={s.name}
                   color={s.color}
+                  icon={s.icon}
+                  group={s.group}
                 />
                 <span className="text-xs text-t3">{g.label}</span>
                 <span className="flex-1" />

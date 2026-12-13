@@ -442,6 +442,8 @@ export interface TaskStatusDef {
   key: string;
   name: string;
   color: string;
+  /** Icon key such as "half" or "check". Empty means the default for the group. */
+  icon: string;
   group: StatusGroup;
   position: number;
 }
@@ -521,6 +523,7 @@ export interface Task {
   status: TaskStatus;
   statusName: string;
   statusColor: string;
+  statusIcon: string;
   statusGroup: StatusGroup;
   priority: TaskPriority;
   /** The first assignee, kept for older clients. */

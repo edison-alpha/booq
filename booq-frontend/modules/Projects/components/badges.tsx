@@ -1,4 +1,5 @@
-import type { TaskPriority } from "@/lib/api/types";
+import type { StatusGroup, TaskPriority } from "@/lib/api/types";
+import { StatusGlyph } from "@/components/icon/status-glyph";
 import { Icon } from "@/components/icon/icon";
 import { priorityOf } from "@/modules/Projects/utils/meta";
 
@@ -6,10 +7,14 @@ import { priorityOf } from "@/modules/Projects/utils/meta";
 export function StatusPill({
   name,
   color,
+  icon,
+  group,
   className,
 }: {
   name: string;
   color: string;
+  icon?: string;
+  group?: StatusGroup;
   className?: string;
 }) {
   return (
@@ -17,11 +22,20 @@ export function StatusPill({
       className={`inline-flex h-6 max-w-full items-center gap-1.5 truncate rounded-md px-2 text-xs font-semibold ${className ?? ""}`}
       style={{ background: `${color}26`, color }}
     >
-      <i
-        aria-hidden="true"
-        className="size-2 shrink-0 rounded-full"
-        style={{ background: color }}
-      />
+      {group ? (
+        <StatusGlyph
+          icon={icon}
+          group={group}
+          color={color}
+          size={14}
+        />
+      ) : (
+        <i
+          aria-hidden="true"
+          className="size-2 shrink-0 rounded-full"
+          style={{ background: color }}
+        />
+      )}
       <span className="truncate">{name}</span>
     </span>
   );

@@ -210,6 +210,7 @@ export function useStatusActions() {
         projectId: string;
         name: string;
         color: string;
+        icon?: string;
         group: StatusGroup;
       }) => send<{ data: TaskStatusDef[] }>("POST", `/projects/${projectId}/statuses`, v),
       onSuccess: done,
@@ -222,6 +223,7 @@ export function useStatusActions() {
         id: string;
         name?: string;
         color?: string;
+        icon?: string;
         group?: StatusGroup;
         position?: number;
       }) => send<{ data: TaskStatusDef[] }>("PATCH", `/statuses/${id}`, v),

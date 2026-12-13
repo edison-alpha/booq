@@ -155,9 +155,13 @@ export function TaskCard({
   return (
     <div
       className={cn(
-        "flex flex-col gap-2 rounded-2xl bg-s2 p-3 text-left shadow-sm transition",
-        dragging && "rotate-1 shadow-pop ring-1 ring-blue",
+        "flex flex-col gap-2 rounded-2xl border p-3 text-left shadow-sm transition",
+        dragging && "rotate-1 shadow-pop",
       )}
+      style={{
+        background: `color-mix(in srgb, ${task.statusColor} 14%, var(--s2))`,
+        borderColor: `color-mix(in srgb, ${task.statusColor} 45%, transparent)`,
+      }}
     >
       <button
         type="button"
@@ -258,14 +262,17 @@ function Column({
       ref={setNodeRef}
       aria-label={status.name}
       className={cn(
-        "flex min-h-40 w-[290px] shrink-0 flex-col gap-2.5 rounded-3xl bg-s1 p-3 transition-colors",
-        isOver && "bg-blue/10",
+        "flex min-h-40 w-[290px] shrink-0 flex-col gap-2.5 rounded-3xl p-3 transition-colors",
+        isOver && "ring-2 ring-white/40",
       )}
+      style={{ background: `color-mix(in srgb, ${status.color} 7%, var(--s1))` }}
     >
       <div className="flex items-center gap-2 px-1.5">
         <StatusPill
           name={status.name}
           color={status.color}
+          icon={status.icon}
+          group={status.group}
         />
         <span className="flex-1 text-xs text-t3">{tasks.length}</span>
         <button

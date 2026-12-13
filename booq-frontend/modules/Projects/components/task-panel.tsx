@@ -367,6 +367,8 @@ function Content({ t, onClose }: { t: TaskDetail; onClose: () => void }) {
           <StatusPill
             name={t.statusName}
             color={t.statusColor}
+            icon={t.statusIcon}
+            group={t.statusGroup}
           />
           <span>{t.projectName}</span>
           {isFinished(t.statusGroup) && t.completedAt && (

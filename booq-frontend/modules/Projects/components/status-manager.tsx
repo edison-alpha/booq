@@ -7,6 +7,7 @@ import type { StatusGroup, TaskStatusDef } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/button/button";
 import { Icon } from "@/components/icon/icon";
+import { STATUS_GLYPHS, StatusGlyph } from "@/components/icon/status-glyph";
 import { TextInput } from "@/components/input/text-input";
 import { ConfirmDialog } from "@/components/modal/confirm-dialog";
 import { Modal } from "@/components/modal/modal";
@@ -44,6 +45,52 @@ function ColorChoices({ value, onPick }: { value: string; onPick: (c: string) =>
   );
 }
 
+function IconChoices({
+  value,
+  color,
+  group,
+  onPick,
+}: {
+  value: string;
+  color: string;
+  group: StatusGroup;
+  onPick: (icon: string) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-s2 px-3 py-2.5">
+      <span className="mr-1 text-xs text-t3">Icon</span>
+      {STATUS_GLYPHS.map((g) => (
+        <button
+          key={g.key}
+          type="button"
+          title={g.label}
+          aria-label={g.label}
+          aria-pressed={value === g.key}
+          onClick={() => onPick(g.key)}
+          className={cn(
+            "grid size-8 place-items-center rounded-lg outline-none hover:bg-s3 focus-visible:ring-2 focus-visible:ring-blue2",
+            value === g.key && "bg-s3 ring-2 ring-white/70",
+          )}
+        >
+          <StatusGlyph
+            icon={g.key}
+            group={group}
+            color={color}
+            size={18}
+          />
+        </button>
+      ))}
+      <button
+        type="button"
+        onClick={() => onPick("")}
+        className="ml-1 rounded-lg px-2 py-1 text-xs text-t3 outline-none hover:bg-s3 hover:text-t1 focus-visible:ring-2 focus-visible:ring-blue2"
+      >
+        Default
+      </button>
+    </div>
+  );
+}
+
 function Row({ s, count, onRemove }: { s: TaskStatusDef; count: number; onRemove: () => void }) {
   const { update } = useStatusActions();
   const [name, setName] = useState(s.name);
@@ -57,14 +104,16 @@ function Row({ s, count, onRemove }: { s: TaskStatusDef; count: number; onRemove
       <div className="flex items-center gap-2">
         <button
           type="button"
-          aria-label={`Change the colour of ${s.name}`}
+          aria-label={`Change the icon and colour of ${s.name}`}
           aria-expanded={colors}
           onClick={() => setColors(!colors)}
           className="grid size-9 shrink-0 place-items-center rounded-xl bg-s2 outline-none hover:bg-s3 focus-visible:ring-2 focus-visible:ring-blue2"
         >
-          <i
-            className="size-4 rounded-full"
-            style={{ background: s.color }}
+          <StatusGlyph
+            icon={s.icon}
+            group={s.group}
+            color={s.color}
+            size={20}
           />
         </button>
         <TextInput
@@ -103,10 +152,18 @@ function Row({ s, count, onRemove }: { s: TaskStatusDef; count: number; onRemove
         </button>
       </div>
       {colors && (
-        <ColorChoices
-          value={s.color}
-          onPick={(color) => update.mutate({ id: s.id, color }, { onError: fail })}
-        />
+        <>
+          <IconChoices
+            value={s.icon}
+            color={s.color}
+            group={s.group}
+            onPick={(icon) => update.mutate({ id: s.id, icon }, { onError: fail })}
+          />
+          <ColorChoices
+            value={s.color}
+            onPick={(color) => update.mutate({ id: s.id, color }, { onError: fail })}
+          />
+        </>
       )}
     </li>
   );
@@ -116,6 +173,7 @@ function AddRow({ projectId, group }: { projectId: string; group: StatusGroup })
   const { create } = useStatusActions();
   const [name, setName] = useState("");
   const [color, setColor] = useState(STATUS_COLORS[9]!);
+  const [icon, setIcon] = useState("");
   const [picking, setPicking] = useState(false);
   return (
     <form
@@ -124,21 +182,29 @@ function AddRow({ projectId, group }: { projectId: string; group: StatusGroup })
         e.preventDefault();
         if (!name.trim()) return;
         create.mutate(
-          { projectId, name: name.trim(), color, group },
-          { onSuccess: () => setName(""), onError: (er) => toast.error(er.message) },
+          { projectId, name: name.trim(), color, group, icon },
+          {
+            onSuccess: () => {
+              setName("");
+              setIcon("");
+            },
+            onError: (er) => toast.error(er.message),
+          },
         );
       }}
     >
       <div className="flex items-center gap-2">
         <button
           type="button"
-          aria-label="Pick a colour for the new status"
+          aria-label="Pick an icon and colour for the new status"
           onClick={() => setPicking(!picking)}
           className="grid size-9 shrink-0 place-items-center rounded-xl bg-s2 outline-none hover:bg-s3 focus-visible:ring-2 focus-visible:ring-blue2"
         >
-          <i
-            className="size-4 rounded-full"
-            style={{ background: color }}
+          <StatusGlyph
+            icon={icon}
+            group={group}
+            color={color}
+            size={20}
           />
         </button>
         <TextInput
@@ -159,10 +225,18 @@ function AddRow({ projectId, group }: { projectId: string; group: StatusGroup })
         </Button>
       </div>
       {picking && (
-        <ColorChoices
-          value={color}
-          onPick={setColor}
-        />
+        <>
+          <IconChoices
+            value={icon}
+            color={color}
+            group={group}
+            onPick={setIcon}
+          />
+          <ColorChoices
+            value={color}
+            onPick={setColor}
+          />
+        </>
       )}
     </form>
   );

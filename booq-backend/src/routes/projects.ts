@@ -30,7 +30,7 @@ const TaskFields = {
 };
 
 type TaskRow = {
-  id: string; display_id: string; project_id: string; project_name: string; title: string; description: string; status: string; status_name: string | null; status_color: string | null; status_group: StatusGroup | null; priority: Task["priority"];
+  id: string; display_id: string; project_id: string; project_name: string; title: string; description: string; status: string; status_name: string | null; status_color: string | null; status_icon: string | null; status_group: StatusGroup | null; priority: Task["priority"];
   assignee_id: string | null; assignee_name: string | null; assignees: { id: string; name: string }[] | string | null; due_date: string | Date | null; labels: string[]; position: number; created_at: string | Date; updated_at: string | Date; completed_at: string | Date | null;
   attachments: number; comments: number;
   files: { id: string; name: string; kind: string; mime: string | null; size_label: string; storage_key: string }[] | string | null;
@@ -39,7 +39,7 @@ type TaskRow = {
 const day = (d: string | Date | null) => (d ? new Date(d).toISOString().slice(0, 10) : null);
 
 const TASK_SQL = `
-  select t.id, t.display_id, t.project_id, p.name as project_name, t.title, t.description, t.status, s.name as status_name, s.color as status_color, s.grp as status_group, t.priority, t.assignee_id, m.name as assignee_name,
+  select t.id, t.display_id, t.project_id, p.name as project_name, t.title, t.description, t.status, s.name as status_name, s.color as status_color, s.icon as status_icon, s.grp as status_group, t.priority, t.assignee_id, m.name as assignee_name,
          t.due_date, t.labels, t.position, t.created_at, t.updated_at, t.completed_at,
          (select coalesce(json_agg(json_build_object('id', am.id, 'name', am.name) order by ta.at, am.name), '[]'::json) from task_assignees ta join members am on am.id = ta.member_id where ta.task_id = t.id) as assignees,
          (select count(*)::int from task_assets x where x.task_id = t.id) as attachments,
@@ -49,7 +49,7 @@ const TASK_SQL = `
     left join task_statuses s on s.project_id = t.project_id and s.key = t.status`;
 
 const taskDto = (r: TaskRow): Task => ({
-  id: r.id, displayId: r.display_id, projectId: r.project_id, projectName: r.project_name, title: r.title, description: r.description, status: r.status, statusName: r.status_name ?? r.status, statusColor: r.status_color ?? "#6b7280", statusGroup: r.status_group ?? "active", priority: r.priority,
+  id: r.id, displayId: r.display_id, projectId: r.project_id, projectName: r.project_name, title: r.title, description: r.description, status: r.status, statusName: r.status_name ?? r.status, statusColor: r.status_color ?? "#6b7280", statusIcon: r.status_icon ?? "", statusGroup: r.status_group ?? "active", priority: r.priority,
   assigneeId: r.assignee_id, assigneeName: r.assignee_name, assignees: typeof r.assignees === "string" ? JSON.parse(r.assignees) : (r.assignees ?? []), dueDate: day(r.due_date), labels: r.labels ?? [], position: Number(r.position),
   attachments: r.attachments,
   files: (typeof r.files === "string" ? (JSON.parse(r.files) as Exclude<TaskRow["files"], string | null>) : (r.files ?? [])).map((f) => ({ assetId: f.id, name: f.name, kind: f.kind, mime: f.mime, sizeLabel: f.size_label, url: publicFileUrl(f.storage_key, 3600) })),
@@ -86,11 +86,11 @@ async function seedStatuses(projectId: string) {
     await q("insert into task_statuses (id, project_id, key, name, color, grp, position) values ($1,$2,$3,$4,$5,$6,$7)", [newId(), projectId, key, name, color, grp, i + 1]);
 }
 
-const statusDto = (r: { id: string; key: string; name: string; color: string; grp: string; position: number }): TaskStatusDef => ({ id: r.id, key: r.key, name: r.name, color: r.color, group: r.grp as StatusGroup, position: Number(r.position) });
+const statusDto = (r: { id: string; key: string; name: string; color: string; icon: string; grp: string; position: number }): TaskStatusDef => ({ id: r.id, key: r.key, name: r.name, color: r.color, icon: r.icon ?? "", group: r.grp as StatusGroup, position: Number(r.position) });
 
 /** The statuses of a project, in board order: by group, then by position. */
 async function statusesOf(projectId: string): Promise<TaskStatusDef[]> {
-  const rows = await q<{ id: string; key: string; name: string; color: string; grp: string; position: number }>("select id, key, name, color, grp, position from task_statuses where project_id = $1", [projectId]);
+  const rows = await q<{ id: string; key: string; name: string; color: string; icon: string; grp: string; position: number }>("select id, key, name, color, icon, grp, position from task_statuses where project_id = $1", [projectId]);
   return rows.map(statusDto).sort((a, b) => GROUP_ORDER(a.group) - GROUP_ORDER(b.group) || a.position - b.position);
 }
 
@@ -492,7 +492,7 @@ export function projectRoutes(app: AnyElysia) {
   );
 
   /* ---------- statuses ---------- */
-  const StatusBody = z.object({ name: z.string().trim().min(1, "A status needs a name.").max(40), color: Color, group: z.enum(STATUS_GROUPS) });
+  const StatusBody = z.object({ name: z.string().trim().min(1, "A status needs a name.").max(40), color: Color, icon: z.string().max(20).default(""), group: z.enum(STATUS_GROUPS) });
   const ownProject = (id: string, ws: string) => one("select id from projects where id = $1 and workspace_id = $2", [id, ws], "Project");
   const ownStatus = (id: string, ws: string) =>
     one<{ id: string; project_id: string; key: string; grp: string }>("select s.id, s.project_id, s.key, s.grp from task_statuses s join projects p on p.id = s.project_id where s.id = $1 and p.workspace_id = $2", [id, ws], "Status");
@@ -507,7 +507,7 @@ export function projectRoutes(app: AnyElysia) {
         if (all.some((s) => s.name.toLowerCase() === v.name.toLowerCase())) throw invalid("This project already has a status with that name.");
         const key = `${v.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 24) || "status"}_${newId().slice(-4)}`;
         const last = Math.max(0, ...all.filter((s) => s.group === v.group).map((s) => s.position));
-        await q("insert into task_statuses (id, project_id, key, name, color, grp, position) values ($1,$2,$3,$4,$5,$6,$7)", [newId(), params.id, key, v.name, v.color, v.group, last + 1]);
+        await q("insert into task_statuses (id, project_id, key, name, color, icon, grp, position) values ($1,$2,$3,$4,$5,$6,$7,$8)", [newId(), params.id, key, v.name, v.color, v.icon, v.group, last + 1]);
         return { data: await statusesOf(params.id) };
       },
       "Editor",
@@ -525,7 +525,7 @@ export function projectRoutes(app: AnyElysia) {
           const clash = (await statusesOf(cur.project_id)).find((s) => s.id !== cur.id && s.name.toLowerCase() === v.name!.toLowerCase());
           if (clash) throw invalid("This project already has a status with that name.");
         }
-        await q("update task_statuses set name = coalesce($2, name), color = coalesce($3, color), grp = coalesce($4, grp), position = coalesce($5, position) where id = $1", [cur.id, v.name ?? null, v.color ?? null, v.group ?? null, v.position ?? null]);
+        await q("update task_statuses set name = coalesce($2, name), color = coalesce($3, color), grp = coalesce($4, grp), position = coalesce($5, position), icon = coalesce($6, icon) where id = $1", [cur.id, v.name ?? null, v.color ?? null, v.group ?? null, v.position ?? null, v.icon ?? null]);
         // Tasks in a status that becomes finished count as completed, and open again when it stops being finished.
         if (v.group) await q(`update tasks set completed_at = ${finished(v.group) ? "coalesce(completed_at, now())" : "null"} where project_id = $1 and status = $2`, [cur.project_id, cur.key]);
         return { data: await statusesOf(cur.project_id) };

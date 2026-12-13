@@ -572,4 +572,10 @@ insert into task_assignees (task_id, member_id) select id, assignee_id from task
 alter table tasks add column due_alert text not null default '';
 `,
   },
+  {
+    id: "016_status_icons",
+    sql: `
+alter table task_statuses add column icon text not null default '';
+`,
+  },
 ];

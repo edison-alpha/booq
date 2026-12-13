@@ -2,6 +2,7 @@
 
 import { toast } from "sonner";
 import { TextButton } from "@/components/button/button";
+import { StatusGlyph } from "@/components/icon/status-glyph";
 import { Avatar } from "@/components/avatar/avatar";
 import { Icon } from "@/components/icon/icon";
 import { DatePicker } from "@/components/pickers/date-picker";
@@ -12,7 +13,7 @@ import { useTaskActions } from "@/lib/api/projects";
 import { useMembers } from "@/lib/api/resources";
 import type { StatusGroup, Task, TaskAssignee, TaskPriority, TaskStatusDef } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
-import { PRIORITY, dueLabel, isFinished, priorityOf } from "@/modules/Projects/utils/meta";
+import { PRIORITY, dueLabel, priorityOf } from "@/modules/Projects/utils/meta";
 
 type Patch = Partial<Pick<Task, "status" | "priority" | "assigneeId" | "dueDate">> & {
   assigneeIds?: string[];
@@ -27,61 +28,24 @@ function useApply(task: Pick<Task, "id">, onChange?: (p: Patch) => void) {
       : update.mutate({ id: task.id, ...patch }, { onError: (e) => toast.error(e.message) });
 }
 
-/** Progress ring in the colour of the status. Finished statuses are a filled circle with a tick. */
 export function StatusIcon({
   color,
   group,
+  icon,
   size = 16,
 }: {
   color: string;
   group: StatusGroup;
+  icon?: string;
   size?: number;
 }) {
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 14 14"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      {isFinished(group) ? (
-        <>
-          <circle
-            cx="7"
-            cy="7"
-            r="6.2"
-            fill={color}
-          />
-          <path
-            d="M4.4 7.2 6.2 9 9.7 5.3"
-            fill="none"
-            stroke="var(--s1)"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </>
-      ) : (
-        <>
-          <circle
-            cx="7"
-            cy="7"
-            r="5.4"
-            fill="none"
-            stroke={color}
-            strokeWidth="1.5"
-            strokeDasharray={group === "backlog" ? "1.9 2.1" : undefined}
-          />
-          {group === "active" && (
-            <path
-              d="M7 3.4A3.6 3.6 0 0 1 7 10.6Z"
-              fill={color}
-            />
-          )}
-        </>
-      )}
-    </svg>
+    <StatusGlyph
+      color={color}
+      group={group}
+      icon={icon}
+      size={size}
+    />
   );
 }
 
@@ -102,7 +66,7 @@ export function StatusPicker({
   onChange,
   iconOnly,
 }: {
-  task: Pick<Task, "id" | "status" | "statusName" | "statusColor" | "statusGroup">;
+  task: Pick<Task, "id" | "status" | "statusName" | "statusColor" | "statusIcon" | "statusGroup">;
   statuses: TaskStatusDef[];
   onChange?: (p: Patch) => void;
   iconOnly?: boolean;
@@ -119,6 +83,7 @@ export function StatusPicker({
           <StatusIcon
             color={task.statusColor}
             group={task.statusGroup}
+            icon={task.statusIcon}
           />
           {!iconOnly && <span className="truncate">{task.statusName}</span>}
         </PillButton>
@@ -138,6 +103,7 @@ export function StatusPicker({
               <StatusIcon
                 color={s.color}
                 group={s.group}
+                icon={s.icon}
               />
             ),
           }))}

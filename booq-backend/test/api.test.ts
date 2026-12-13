@@ -398,3 +398,14 @@ test("a task can have several assignees and raises a due alert once", async () =
   await call("PATCH", `/tasks/${t.body.id}`, { dueDate: today });
   expect(await runDueAlerts()).toBe(1);
 });
+
+test("a status keeps the icon it was given", async () => {
+  const p = await call("POST", "/projects", { name: "Icons" });
+  const added = await call("POST", `/projects/${p.body.id}/statuses`, { name: "Waiting", color: "#f59e0b", group: "active", icon: "pause" });
+  const waiting = added.body.data.find((s: any) => s.name === "Waiting");
+  expect(waiting.icon).toBe("pause");
+  const changed = await call("PATCH", `/statuses/${waiting.id}`, { icon: "flag" });
+  expect(changed.body.data.find((s: any) => s.id === waiting.id).icon).toBe("flag");
+  const t = await call("POST", "/tasks", { projectId: p.body.id, title: "x", status: "Waiting" });
+  expect(t.body.statusIcon).toBe("flag");
+});
