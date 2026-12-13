@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/empty/empty-state";
 import { ErrorState } from "@/components/empty/error-state";
 import { Icon } from "@/components/icon/icon";
 import { TextArea, TextInput } from "@/components/input/text-input";
-import { Skeleton } from "@/components/loading/skeleton";
+import { DocsSkeleton } from "./skeletons";
 import { ConfirmDialog } from "@/components/modal/confirm-dialog";
 
 const when = (iso: string) =>
@@ -117,7 +117,7 @@ export function ProjectDocs({ projectId }: { projectId: string }) {
       { onSuccess: (d) => setPicked(d.id), onError: (e) => toast.error(e.message) },
     );
 
-  if (q.isPending) return <Skeleton className="h-72" />;
+  if (q.isPending) return <DocsSkeleton />;
   if (q.isError)
     return (
       <ErrorState

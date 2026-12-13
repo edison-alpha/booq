@@ -451,3 +451,19 @@ test("the backfill gives old tasks a topic, tags and publications", async () => 
   expect(b!.labels).toEqual(["Geografi", "fyp", "Shorts"]);
   expect(b!.publications).toEqual([]);
 });
+
+test("a member's activity counts their real tasks and comments", async () => {
+  const p = await call("POST", "/projects", { name: "Activity" });
+  const t = await call("POST", "/tasks", { projectId: p.body.id, title: "Mine", assigneeIds: ["m1"] });
+  const before = (await call("GET", "/members/m1/activity")).body;
+  expect(before.openTasks).toBeGreaterThanOrEqual(1);
+  await call("POST", `/tasks/${t.body.id}/comments`, { body: "Looks good" });
+  const after = (await call("GET", "/members/m1/activity")).body;
+  expect(after.comments).toBe(before.comments + 1);
+  expect(after.recentComments[0]).toMatchObject({ body: "Looks good", taskId: t.body.id, taskDisplayId: t.body.displayId });
+  await call("PATCH", `/tasks/${t.body.id}`, { status: "done" });
+  const done = (await call("GET", "/members/m1/activity")).body;
+  expect(done.doneThisMonth).toBeGreaterThanOrEqual(1);
+  expect(done.openTasks).toBe(before.openTasks - 1);
+  expect((await call("GET", "/members/nobody/activity")).status).toBe(404);
+});

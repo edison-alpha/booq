@@ -8,7 +8,7 @@ import { Button } from "@/components/button/button";
 import { EmptyState } from "@/components/empty/empty-state";
 import { ErrorState } from "@/components/empty/error-state";
 import { Icon } from "@/components/icon/icon";
-import { Skeleton } from "@/components/loading/skeleton";
+import { FilesSkeleton } from "./skeletons";
 import { FileViewer, fileType } from "@/components/media/file-viewer";
 
 type Group = { taskId: string; displayId: string; title: string; files: ProjectFile[] };
@@ -79,7 +79,7 @@ export function ProjectFiles({
     return [...map.values()];
   }, [files]);
 
-  if (q.isPending) return <Skeleton className="h-56" />;
+  if (q.isPending) return <FilesSkeleton />;
   if (q.isError)
     return (
       <ErrorState

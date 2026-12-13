@@ -6,7 +6,7 @@ import { useProjects, useTasks } from "@/lib/api/projects";
 import { EmptyState } from "@/components/empty/empty-state";
 import { ErrorState } from "@/components/empty/error-state";
 import { PageHead } from "@/components/layout/page-head";
-import { Skeleton } from "@/components/loading/skeleton";
+import { TaskListSkeleton } from "@/modules/Projects/components/skeletons";
 import { TaskList } from "@/modules/Projects/components/task-list";
 import { TaskPanel } from "@/modules/Projects/components/task-panel";
 import { GROUPS } from "@/modules/Projects/utils/meta";
@@ -25,7 +25,7 @@ export function Tasks() {
         title="My tasks"
         subtitle={q.isSuccess ? `${pending} open, assigned to you.` : "Tasks assigned to you."}
       />
-      {q.isPending && <Skeleton className="h-64" />}
+      {q.isPending && <TaskListSkeleton groups={2} />}
       {q.isError && (
         <ErrorState
           message={q.error.message}

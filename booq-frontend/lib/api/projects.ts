@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { api } from "./client";
 import type {
   Folder,
+  MemberActivity,
   ProjectFile,
   Space,
   Project,
@@ -334,4 +335,11 @@ export const useProjectFiles = (projectId: string) =>
   useQuery({
     queryKey: ["project-files", projectId],
     queryFn: () => api<{ data: ProjectFile[] }>(`/projects/${projectId}/files`),
+  });
+
+/** A person's real work: counts, open tasks and latest comments. */
+export const useMemberActivity = (memberId: string) =>
+  useQuery({
+    queryKey: [...TASKS, "member", memberId],
+    queryFn: () => api<MemberActivity>(`/members/${memberId}/activity`),
   });

@@ -667,6 +667,26 @@ export interface HermesLogin {
 export const ROLES = ["Owner", "Admin", "Editor", "Reviewer"] as const;
 export type Role = (typeof ROLES)[number];
 
+/** A comment a person wrote on a task, with where to find it. */
+export interface MemberComment {
+  id: string;
+  body: string;
+  at: string;
+  taskId: string;
+  taskDisplayId: string;
+  taskTitle: string;
+  projectDisplayId: string;
+}
+
+/** What one person is doing in the project tool: real counts, their open tasks and their latest comments. */
+export interface MemberActivity {
+  openTasks: number;
+  doneThisMonth: number;
+  comments: number;
+  tasks: Task[];
+  recentComments: MemberComment[];
+}
+
 export interface Member {
   id: string;
   name: string;

@@ -13,7 +13,11 @@ import { ErrorState } from "@/components/empty/error-state";
 import { SearchInput } from "@/components/input/search-input";
 import { BackLink } from "@/components/layout/back-link";
 import { PageHead } from "@/components/layout/page-head";
-import { Skeleton } from "@/components/loading/skeleton";
+import {
+  ProjectSkeleton,
+  TaskBoardSkeleton,
+  TaskListSkeleton,
+} from "@/modules/Projects/components/skeletons";
 import { NotFound } from "@/components/not-found/not-found";
 import { Board } from "@/modules/Projects/components/board";
 import { ProjectDocs } from "@/modules/Projects/components/project-docs";
@@ -38,7 +42,7 @@ const VIEWS = ["overview", "list", "board", "files", "docs"] as const;
 /** The route carries the short project number (P-3); the real id stays the key for every API call. */
 export function Project({ id: ref, taskRef }: { id: string; taskRef?: string }) {
   const projects = useProjects();
-  if (projects.isPending) return <Skeleton className="h-96" />;
+  if (projects.isPending) return <ProjectSkeleton />;
   if (projects.isError)
     return (
       <ErrorState
@@ -106,7 +110,7 @@ function ProjectView({ id, slug, taskRef }: { id: string; slug: string; taskRef?
   const [managing, setManaging] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  if (projects.isPending) return <Skeleton className="h-96" />;
+  if (projects.isPending) return <ProjectSkeleton />;
   if (projects.isError)
     return (
       <ErrorState
@@ -253,7 +257,9 @@ function ProjectView({ id, slug, taskRef }: { id: string; slug: string; taskRef?
         />
       )}
       {view === "docs" && <ProjectDocs projectId={id} />}
-      {showTasks && tasks.isPending && <Skeleton className="h-72" />}
+      {showTasks &&
+        tasks.isPending &&
+        (view === "board" ? <TaskBoardSkeleton /> : <TaskListSkeleton />)}
       {showTasks && tasks.isError && (
         <ErrorState
           message={tasks.error.message}

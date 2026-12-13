@@ -1,6 +1,6 @@
 import type { AnyElysia } from "elysia";
 import { z } from "zod";
-import { PLATFORMS, STATUS_GROUPS, TASK_PRIORITIES, type Project, type ProjectDoc, type ProjectFile, type StatusGroup, type TaskStatusDef, type Task, type TaskAttachment, type TaskComment, type TaskDetail, type TaskPublication, type VideoReview } from "@booq/api-types";
+import { PLATFORMS, STATUS_GROUPS, TASK_PRIORITIES, type MemberActivity, type Project, type ProjectDoc, type ProjectFile, type StatusGroup, type TaskStatusDef, type Task, type TaskAttachment, type TaskComment, type TaskDetail, type TaskPublication, type VideoReview } from "@booq/api-types";
 import { withAi } from "../lib/ai/choice.ts";
 import { invalid, notFound } from "../lib/errors.ts";
 import { iso, newId, noContent, parse } from "../lib/http.ts";
@@ -651,6 +651,36 @@ export function projectRoutes(app: AnyElysia) {
   );
 
   app.get("/tasks/:id", guarded(({ params }, a) => taskDetail(params.id, a.workspaceId)));
+
+  app.get(
+    "/members/:id/activity",
+    guarded(async ({ params }, a): Promise<MemberActivity> => {
+      const m = await one<{ id: string; user_id: string | null }>("select id, user_id from members where id = $1 and workspace_id = $2", [params.id, a.workspaceId], "Member");
+      const mine = "(t.assignee_id = $2 or exists (select 1 from task_assignees xa where xa.task_id = t.id and xa.member_id = $2))";
+      const open = "coalesce(s.grp, 'active') not in ('done','complete')";
+      const rows = await q<TaskRow>(`${TASK_SQL} where t.workspace_id = $1 and ${mine} and ${open} order by t.due_date nulls last, t.updated_at desc limit 40`, [a.workspaceId, m.id]);
+      const [n] = await q<{ open: number; done: number }>(
+        `select count(*) filter (where ${open})::int as open,
+                count(*) filter (where not ${open} and t.completed_at >= date_trunc('month', now()))::int as done
+           from tasks t left join task_statuses s on s.project_id = t.project_id and s.key = t.status where t.workspace_id = $1 and ${mine}`,
+        [a.workspaceId, m.id],
+      );
+      const byUser = "c.author_id is not null and c.author_id = $2";
+      const [c] = m.user_id ? await q<{ n: number }>(`select count(*)::int as n from task_comments c join tasks t on t.id = c.task_id where t.workspace_id = $1 and ${byUser}`, [a.workspaceId, m.user_id]) : [{ n: 0 }];
+      const recent = m.user_id
+        ? await q<{ id: string; body: string; created_at: string | Date; task_id: string; display_id: string; title: string; project_display_id: string }>(
+            `select c.id, c.body, c.created_at, t.id as task_id, t.display_id, t.title, p.display_id as project_display_id
+               from task_comments c join tasks t on t.id = c.task_id join projects p on p.id = t.project_id
+              where t.workspace_id = $1 and ${byUser} order by c.created_at desc limit 20`,
+            [a.workspaceId, m.user_id],
+          )
+        : [];
+      return {
+        openTasks: n?.open ?? 0, doneThisMonth: n?.done ?? 0, comments: c?.n ?? 0, tasks: rows.map(taskDto),
+        recentComments: recent.map((r) => ({ id: r.id, body: r.body, at: iso(r.created_at), taskId: r.task_id, taskDisplayId: r.display_id, taskTitle: r.title, projectDisplayId: r.project_display_id })),
+      };
+    }),
+  );
 
   app.post(
     "/tasks",
