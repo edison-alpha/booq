@@ -57,6 +57,7 @@ const WORK: { group: string; items: NavItem[] }[] = [
       { href: "/projects", label: "Projects", icon: "folder" },
       { href: "/tasks", label: "My tasks", icon: "check" },
       { href: "/assets", label: "Files", icon: "attach" },
+      { href: "/calendar", label: "Calendar", icon: "calendar", badge: "calendar" },
       { href: "/growth", label: "Growth", icon: "chart" },
     ],
   },
@@ -76,7 +77,6 @@ const VIDEO: { group: string; items: NavItem[] }[] = [
     group: "Publish",
     items: [
       { href: "/composer", label: "Composer", icon: "send", badge: "composer" },
-      { href: "/calendar", label: "Calendar", icon: "calendar", badge: "calendar" },
       { href: "/accounts", label: "Accounts", icon: "link" },
     ],
   },
