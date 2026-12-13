@@ -33,6 +33,7 @@ type TaskRow = {
   id: string; display_id: string; project_id: string; project_name: string; title: string; description: string; status: string; status_name: string | null; status_color: string | null; status_group: StatusGroup | null; priority: Task["priority"];
   assignee_id: string | null; assignee_name: string | null; assignees: { id: string; name: string }[] | string | null; due_date: string | Date | null; labels: string[]; position: number; created_at: string | Date; updated_at: string | Date; completed_at: string | Date | null;
   attachments: number; comments: number;
+  files: { id: string; name: string; kind: string; mime: string | null; size_label: string; storage_key: string }[] | string | null;
 };
 
 const day = (d: string | Date | null) => (d ? new Date(d).toISOString().slice(0, 10) : null);
@@ -42,6 +43,7 @@ const TASK_SQL = `
          t.due_date, t.labels, t.position, t.created_at, t.updated_at, t.completed_at,
          (select coalesce(json_agg(json_build_object('id', am.id, 'name', am.name) order by ta.at, am.name), '[]'::json) from task_assignees ta join members am on am.id = ta.member_id where ta.task_id = t.id) as assignees,
          (select count(*)::int from task_assets x where x.task_id = t.id) as attachments,
+         (select coalesce(json_agg(f order by f.at), '[]'::json) from (select a.id, a.name, a.kind, a.mime, a.size_label, a.storage_key, x.created_at as at from task_assets x join assets a on a.id = x.asset_id where x.task_id = t.id and a.storage_key is not null order by x.created_at limit 12) f) as files,
          (select count(*)::int from task_comments c where c.task_id = t.id) as comments
     from tasks t join projects p on p.id = t.project_id left join members m on m.id = t.assignee_id
     left join task_statuses s on s.project_id = t.project_id and s.key = t.status`;
@@ -49,7 +51,9 @@ const TASK_SQL = `
 const taskDto = (r: TaskRow): Task => ({
   id: r.id, displayId: r.display_id, projectId: r.project_id, projectName: r.project_name, title: r.title, description: r.description, status: r.status, statusName: r.status_name ?? r.status, statusColor: r.status_color ?? "#6b7280", statusGroup: r.status_group ?? "active", priority: r.priority,
   assigneeId: r.assignee_id, assigneeName: r.assignee_name, assignees: typeof r.assignees === "string" ? JSON.parse(r.assignees) : (r.assignees ?? []), dueDate: day(r.due_date), labels: r.labels ?? [], position: Number(r.position),
-  attachments: r.attachments, comments: r.comments, createdAt: iso(r.created_at), updatedAt: iso(r.updated_at), completedAt: r.completed_at ? iso(r.completed_at) : null,
+  attachments: r.attachments,
+  files: (typeof r.files === "string" ? (JSON.parse(r.files) as Exclude<TaskRow["files"], string | null>) : (r.files ?? [])).map((f) => ({ assetId: f.id, name: f.name, kind: f.kind, mime: f.mime, sizeLabel: f.size_label, url: publicFileUrl(f.storage_key, 3600) })),
+  comments: r.comments, createdAt: iso(r.created_at), updatedAt: iso(r.updated_at), completedAt: r.completed_at ? iso(r.completed_at) : null,
 });
 
 async function taskRow(id: string, workspaceId: string): Promise<TaskRow> {

@@ -10,16 +10,140 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { downloadAssets } from "@/lib/api/connect";
 import { useStatusActions, useTaskActions } from "@/lib/api/projects";
-import type { Task, TaskStatusDef } from "@/lib/api/types";
+import type { Task, TaskFile, TaskStatusDef } from "@/lib/api/types";
+import { FileViewer, fileType } from "@/components/media/file-viewer";
 import { cn } from "@/lib/cn";
 import { Icon } from "@/components/icon/icon";
 import { Avatar } from "@/components/avatar/avatar";
 import { PriorityFlag, StatusPill } from "@/modules/Projects/components/badges";
 import { STATUS_COLORS, GROUPS, dueLabel } from "@/modules/Projects/utils/meta";
 import { placeTask, taskFirst } from "@/modules/Projects/utils/reorder";
+
+/** Thumbnails of a task's files in a strip you can scroll sideways, like ClickUp. A click opens the full viewer. */
+function CardFiles({ files, total }: { files: TaskFile[]; total: number }) {
+  const strip = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState<number | null>(null);
+  const by = (dir: 1 | -1) =>
+    strip.current?.scrollBy({ left: dir * strip.current.clientWidth * 0.8, behavior: "smooth" });
+  const arrow =
+    "absolute top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white opacity-0 outline-none transition focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-blue2 group-hover/files:opacity-100";
+  return (
+    <div
+      className="group/files relative"
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      <div
+        ref={strip}
+        role="list"
+        aria-label="Attached files"
+        className="flex snap-x snap-mandatory gap-2 overflow-x-auto scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {files.map((f, i) => {
+          const type = fileType(f);
+          return (
+            <button
+              key={f.assetId}
+              type="button"
+              role="listitem"
+              aria-label={`View ${f.name}`}
+              onClick={() => setOpen(i)}
+              className={cn(
+                "relative grid h-28 shrink-0 snap-start place-items-center overflow-hidden rounded-xl bg-black/40 outline-none focus-visible:ring-2 focus-visible:ring-blue2",
+                files.length === 1 ? "w-full" : "w-[78%]",
+              )}
+            >
+              {type === "image" ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={f.url}
+                  alt=""
+                  loading="lazy"
+                  draggable={false}
+                  className="size-full object-cover"
+                />
+              ) : type === "video" ? (
+                <>
+                  <video
+                    src={`${f.url}#t=0.5`}
+                    preload="metadata"
+                    muted
+                    playsInline
+                    className="size-full object-cover"
+                  />
+                  <span className="absolute grid size-8 place-items-center rounded-full bg-black/55">
+                    <Icon
+                      name="play"
+                      size={14}
+                      className="text-white"
+                    />
+                  </span>
+                </>
+              ) : (
+                <span className="flex flex-col items-center gap-1 px-2 text-t3">
+                  <Icon
+                    name={type === "audio" ? "music" : "doc"}
+                    size={24}
+                  />
+                  <span className="max-w-full truncate text-[11px] uppercase">
+                    {f.name.split(".").pop()}
+                  </span>
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      {files.length > 1 && (
+        <>
+          <button
+            type="button"
+            aria-label="Previous file"
+            onClick={() => by(-1)}
+            className={cn(arrow, "left-1")}
+          >
+            <Icon
+              name="chevronLeft"
+              size={14}
+            />
+          </button>
+          <button
+            type="button"
+            aria-label="Next file"
+            onClick={() => by(1)}
+            className={cn(arrow, "right-1")}
+          >
+            <Icon
+              name="chevronRight"
+              size={14}
+            />
+          </button>
+        </>
+      )}
+      {total > files.length && (
+        <span className="absolute bottom-1.5 right-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[11px] text-white">
+          +{total - files.length}
+        </span>
+      )}
+      <FileViewer
+        files={files.map((f) => ({
+          id: f.assetId,
+          name: f.name,
+          url: f.url,
+          mime: f.mime,
+          kind: f.kind,
+          size: f.sizeLabel,
+        }))}
+        index={open}
+        onIndex={setOpen}
+        onDownload={(f) => void downloadAssets([f.id]).catch((e: Error) => toast.error(e.message))}
+      />
+    </div>
+  );
+}
 
 export function TaskCard({
   task,
@@ -46,6 +170,12 @@ export function TaskCard({
         <span className="text-xs text-t3">{task.displayId}</span>
         <span className="text-[13px] font-semibold leading-snug">{task.title}</span>
       </button>
+      {!dragging && task.files.length > 0 && (
+        <CardFiles
+          files={task.files}
+          total={task.attachments}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-2 text-xs text-t3">
         <PriorityFlag priority={task.priority} />
         {due && (

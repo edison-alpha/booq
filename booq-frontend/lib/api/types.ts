@@ -531,10 +531,21 @@ export interface Task {
   labels: string[];
   position: number;
   attachments: number;
+  /** The first stored files, for thumbnails on cards. The full list is on the task detail. */
+  files: TaskFile[];
   comments: number;
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
+}
+
+export interface TaskFile {
+  assetId: string;
+  name: string;
+  kind: string;
+  mime: string | null;
+  sizeLabel: string;
+  url: string;
 }
 
 export interface TaskComment {
