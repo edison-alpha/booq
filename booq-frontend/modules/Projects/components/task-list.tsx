@@ -100,7 +100,7 @@ export function TaskMenu({
             icon: "link",
             label: "Copy link",
             onSelect: () => {
-              const url = `${location.origin}/projects/${task.projectId}?task=${task.id}`;
+              const url = `${location.origin}/projects/${task.projectDisplayId}/${task.displayId}`;
               navigator.clipboard
                 ?.writeText(url)
                 .then(() => toast.success("Link copied."))

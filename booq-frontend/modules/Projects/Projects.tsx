@@ -97,7 +97,7 @@ export function Projects() {
               className="group relative"
             >
               <Link
-                href={`/projects/${p.id}`}
+                href={`/projects/${p.displayId}`}
                 className="flex h-full flex-col gap-3 rounded-3xl bg-s1 p-5 outline-none transition hover:bg-s2 focus-visible:ring-2 focus-visible:ring-blue2"
               >
                 <div className="flex items-center gap-2.5">

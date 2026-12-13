@@ -81,13 +81,13 @@ function ListRow({
   move: Move;
 }) {
   const path = usePathname();
-  const here = path === `/projects/${p.id}`;
+  const here = path === `/projects/${p.displayId}` || path.startsWith(`/projects/${p.displayId}/`);
   const { update } = useProjectActions();
   const archived = p.status === "archived";
   return (
     <div className="group relative flex items-center">
       <Link
-        href={`/projects/${p.id}`}
+        href={`/projects/${p.displayId}`}
         title={p.name}
         aria-current={here ? "page" : undefined}
         className={cn(
@@ -531,7 +531,7 @@ export function SidebarSpaces() {
           {
             onSuccess: (p) => {
               close();
-              router.push(`/projects/${p.id}`);
+              router.push(`/projects/${p.displayId}`);
             },
             onError: fail,
           },

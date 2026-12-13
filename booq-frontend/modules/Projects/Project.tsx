@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useProjectActions, useProjects, useTaskActions, useTasks } from "@/lib/api/projects";
 import { Button } from "@/components/button/button";
@@ -35,16 +35,71 @@ import { TaskPanel } from "@/modules/Projects/components/task-panel";
 
 const VIEWS = ["overview", "list", "board", "files", "docs"] as const;
 
-export function Project({ id }: { id: string }) {
+/** The route carries the short project number (P-3); the real id stays the key for every API call. */
+export function Project({ id: ref, taskRef }: { id: string; taskRef?: string }) {
+  const projects = useProjects();
+  if (projects.isPending) return <Skeleton className="h-96" />;
+  if (projects.isError)
+    return (
+      <ErrorState
+        message={projects.error.message}
+        onRetry={() => void projects.refetch()}
+      />
+    );
+  const found = projects.data.data.find(
+    (p) => p.id === ref || p.displayId.toLowerCase() === ref.toLowerCase(),
+  );
+  if (!found)
+    return (
+      <NotFound
+        what="Project"
+        backHref="/projects"
+        backLabel="Projects"
+      />
+    );
+  return (
+    <ProjectView
+      id={found.id}
+      slug={found.displayId}
+      taskRef={taskRef}
+    />
+  );
+}
+
+function ProjectView({ id, slug, taskRef }: { id: string; slug: string; taskRef?: string }) {
   const router = useRouter();
   const projects = useProjects();
   const { update, remove } = useProjectActions();
   const taskActions = useTaskActions();
   const [view, setView] = useQueryState("view", parseAsStringLiteral(VIEWS).withDefault("list"));
-  const [open, setOpen] = useQueryState("task", parseAsString);
+  const [legacy] = useQueryState("task", parseAsString);
+  const [open, setOpenState] = useState<string | null>(null);
+  const [started, setStarted] = useState(false);
   const [search, setSearch] = useState("");
   const [taskView, setTaskView] = useState<TaskView>(DEFAULT_VIEW);
   const tasks = useTasks({ project: id, q: search });
+  const loaded = tasks.data?.data;
+  const query = view === "list" ? "" : `?view=${view}`;
+  const setOpen = (t: string | null) => {
+    setOpenState(t);
+    if (!t) window.history.replaceState(null, "", `/projects/${slug}${query}`);
+  };
+
+  // Open the task named by the link: /projects/P-3/T-12, or the old ?task=<id> form.
+  useEffect(() => {
+    if (started || !loaded) return;
+    setStarted(true);
+    const t = taskRef
+      ? loaded.find((x) => x.displayId.toLowerCase() === taskRef.toLowerCase())
+      : loaded.find((x) => x.id === legacy);
+    if (t) setOpenState(t.id);
+  }, [started, loaded, taskRef, legacy]);
+
+  // While a task is open the address bar reads /projects/P-3/T-12.
+  useEffect(() => {
+    const t = open ? loaded?.find((x) => x.id === open) : null;
+    if (t) window.history.replaceState(null, "", `/projects/${slug}/${t.displayId}${query}`);
+  }, [open, loaded, slug, query]);
   /** null: closed. "": open with the project's default status. Otherwise the key of the status to start in. */
   const [adding, setAdding] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
