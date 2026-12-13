@@ -491,6 +491,7 @@ export interface Task {
   displayId: string;
   projectId: string;
   projectName: string;
+  projectDisplayId: string;
   title: string;
   description: string;
   status: TaskStatus;
