@@ -135,6 +135,12 @@ export const useCreateKey = () =>
 export const useDeleteKey = () =>
   useAction((id: string) => send<void>("DELETE", `/api-keys/${id}`), ["apiKeys"]);
 
-export const useNotifications = list<Notification>("notifications", "/notifications");
+/** Polled, so an event reminder shows up while the page is open. */
+export const useNotifications = () =>
+  useQuery({
+    queryKey: ["notifications"],
+    queryFn: () => api<Page<Notification>>("/notifications"),
+    refetchInterval: 60_000,
+  });
 export const useMarkRead = () =>
   useAction(() => send<Page<Notification>>("POST", "/notifications/read"), ["notifications"]);

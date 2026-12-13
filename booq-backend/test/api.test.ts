@@ -467,3 +467,102 @@ test("a member's activity counts their real tasks and comments", async () => {
   expect(done.openTasks).toBe(before.openTasks - 1);
   expect((await call("GET", "/members/nobody/activity")).status).toBe(404);
 });
+
+test("events are scheduled in booq, remind through notifications, and need no Google", async () => {
+  const { runEventReminders } = await import("../src/routes/events.ts");
+  await (await db()).query("update workspaces set timezone = 'Asia/Jakarta' where id = 'w1'");
+  const made = await call("POST", "/events", { title: "Shoot day", startsAt: "2026-12-14T09:00" });
+  expect(made.status).toBe(200);
+  // 09:00 in Jakarta (UTC+7) is 02:00 UTC, and an event without an end lasts half an hour.
+  expect(made.body).toMatchObject({ startsAt: "2026-12-14T02:00:00.000Z", endsAt: "2026-12-14T02:30:00.000Z", remindMin: 15, onGoogle: false });
+  expect(made.body.startsLocal).toContain("09:00");
+  const listed = await call("GET", "/events?from=2026-12-14T00:00:00Z&to=2026-12-15T00:00:00Z");
+  expect(listed.body.data.map((e: { id: string }) => e.id)).toContain(made.body.id);
+  expect((await call("GET", "/events?from=2026-12-20T00:00:00Z&to=2026-12-21T00:00:00Z")).body.data).toHaveLength(0);
+
+  expect((await call("POST", "/events", { title: "Backwards", startsAt: "2026-12-14T10:00", endsAt: "2026-12-14T09:00" })).status).toBe(400);
+  expect((await call("POST", "/events", { title: "", startsAt: "2026-12-14T10:00" })).status).toBe(400);
+
+  const soon = new Date(Date.now() + 10 * 60_000).toISOString();
+  const near = await call("POST", "/events", { title: "Review call", startsAt: soon, remindMin: 15, detail: "Bring the cut" });
+  const unread = async () => (await call("GET", "/notifications")).body.data.filter((n: { kind: string }) => n.kind === "Events");
+  expect(await runEventReminders()).toBe(1);
+  const [n] = await unread();
+  expect(n.title).toMatch(/^Review call starts in \d+ min$/);
+  expect(n.detail).toContain("Bring the cut");
+  expect(await runEventReminders()).toBe(0);
+
+  // Moving it clears the mark, so it reminds again for the new time.
+  await call("PATCH", `/events/${near.body.id}`, { startsAt: new Date(Date.now() + 5 * 60_000).toISOString() });
+  expect(await runEventReminders()).toBe(1);
+  // Moving only the start keeps its length.
+  const moved = await call("PATCH", `/events/${made.body.id}`, { startsAt: "2026-12-15T09:00" });
+  expect(moved.body.endsAt).toBe("2026-12-15T02:30:00.000Z");
+  // No reminder when it is switched off.
+  await call("PATCH", `/events/${near.body.id}`, { remindMin: null, startsAt: new Date(Date.now() + 2 * 60_000).toISOString() });
+  expect(await runEventReminders()).toBe(0);
+
+  expect((await call("DELETE", `/events/${made.body.id}`)).status).toBe(204);
+  expect((await call("PATCH", `/events/${made.body.id}`, { title: "x" })).status).toBe(404);
+});
+
+test("account readings turn into growth: totals, change per day, insights, and a cheap unchanged answer", async () => {
+  const ago = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+  const sent = await call("POST", "/metrics", {
+    readings: [
+      { platform: "tiktok", handle: "@Studio", at: ago(3), followers: 1000, views: 5000 },
+      { platform: "TikTok", handle: "studio", at: ago(1), followers: 1060, views: 5400, likes: 90 },
+      { platform: "Instagram", handle: "studio.ig", at: ago(2), followers: 200 },
+    ],
+  });
+  expect(sent.body).toEqual({ saved: 3, accounts: 2 });
+
+  const g = (await call("GET", "/growth?range=24h")).body;
+  expect(g.accounts).toHaveLength(2);
+  const tt = g.accounts.find((a: { platform: string }) => a.platform === "TikTok");
+  expect(tt.handle).toBe("studio");
+  expect(tt.latest).toMatchObject({ followers: 1060, views: 5400, likes: 90 });
+  // 60 more followers over the 2 hours between the readings is 720 a day.
+  expect(tt.change.followers).toEqual({ from: 1000, to: 1060, delta: 60, pct: 6, perDay: 720 });
+  expect(tt.change.likes).toBeUndefined();
+  expect(g.totals.followers).toEqual({ value: 1260, delta: 60 });
+  expect(g.insights.some((i: string) => i.includes("gained +60 followers"))).toBe(true);
+
+  // Asking again with the version it was given costs nothing.
+  const again = (await call("GET", `/growth?range=24h&since=${encodeURIComponent(g.version)}`)).body;
+  expect(again).toEqual({ unchanged: true, version: g.version });
+  // With wait set, the answer is held until the time is up when nothing arrives...
+  const t0 = Date.now();
+  const held = (await call("GET", `/growth?range=24h&since=${encodeURIComponent(g.version)}&wait=1`)).body;
+  expect(held.unchanged).toBe(true);
+  expect(Date.now() - t0).toBeGreaterThanOrEqual(900);
+  // ...and comes back at once when a reading lands while it waits.
+  const waiting = call("GET", `/growth?range=24h&since=${encodeURIComponent(g.version)}&wait=10`);
+  await new Promise((r) => setTimeout(r, 300));
+  const t1 = Date.now();
+  await call("POST", "/metrics", { readings: [{ platform: "Instagram", handle: "studio.ig", followers: 205 }] });
+  const woke = (await waiting).body;
+  expect(woke.unchanged).toBeUndefined();
+  expect(Date.now() - t1).toBeLessThan(4000);
+  g.version = woke.version;
+  await call("POST", "/metrics", { readings: [{ platform: "TikTok", handle: "studio", followers: 1100 }] });
+  const fresh = (await call("GET", `/growth?range=24h&since=${encodeURIComponent(g.version)}`)).body;
+  expect(fresh.unchanged).toBeUndefined();
+  expect(fresh.accounts.find((a: { platform: string }) => a.platform === "TikTok").latest.followers).toBe(1100);
+  // An hour range only holds the readings just sent: the older ones are an hour or more old.
+  const hour = (await call("GET", "/growth?range=1h")).body;
+  const hourTt = hour.accounts.find((a: { platform: string }) => a.platform === "TikTok");
+  expect(hourTt.readings).toBe(1);
+  expect(hourTt.change.followers).toBeUndefined();
+  expect(hour.accounts.map((a: { platform: string }) => a.platform)).toEqual(["TikTok", "Instagram"]);
+
+  expect((await call("POST", "/metrics", { readings: [{ platform: "Myspace", handle: "x", followers: 1 }] })).status).toBe(400);
+  expect((await call("POST", "/metrics", { readings: [{ platform: "X", handle: "x" }] })).status).toBe(400);
+  expect((await call("POST", "/metrics", { readings: [{ platform: "X", handle: "x", followers: -5 }] })).status).toBe(400);
+  expect((await call("POST", "/metrics", { readings: [{ platform: "X", handle: "x", followers: 5, at: new Date(Date.now() + 3_600_000).toISOString() }] })).status).toBe(400);
+  expect((await call("POST", "/metrics", { readings: [] })).status).toBe(400);
+
+  expect((await call("DELETE", "/growth/accounts?platform=TikTok&handle=@STUDIO")).status).toBe(204);
+  expect((await call("GET", "/growth?range=24h")).body.accounts.map((a: { platform: string }) => a.platform)).toEqual(["Instagram"]);
+  expect((await call("DELETE", "/growth/accounts?platform=TikTok&handle=studio")).status).toBe(404);
+});

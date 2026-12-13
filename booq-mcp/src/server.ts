@@ -49,6 +49,15 @@ async function taskId(ref: string): Promise<string> {
   return hit.id;
 }
 
+/** The end time for an event of a given length, written the way the start was (with or without an offset). */
+async function endAfter(startsAt: string, minutes: number): Promise<string> {
+  const hasZone = /(Z|[+-]\d{2}:\d{2})$/.test(startsAt);
+  if (hasZone) return new Date(new Date(startsAt).getTime() + minutes * 60_000).toISOString();
+  // A wall-clock time: add the minutes on the same clock, no timezone needed.
+  const t = new Date(`${startsAt.length === 16 ? `${startsAt}:00` : startsAt}Z`);
+  return new Date(t.getTime() + minutes * 60_000).toISOString().slice(0, 19);
+}
+
 async function projectId(ref: string): Promise<string> {
   const list = await api<{ data: { id: string; displayId: string; name: string }[] }>("GET", "/projects");
   const hit = list.data.find((p) => p.id === ref || p.displayId.toLowerCase() === ref.toLowerCase() || p.name.toLowerCase() === ref.toLowerCase());
@@ -86,6 +95,7 @@ export function buildServer() {
         GENERATE ? "booq is a short-video CRM (TikTok, Reels, YouTube Shorts). These tools read and change the real pipeline of one workspace." : "booq is a project management tool for a video team. These tools read and change the real projects, tasks, comments and attachments of one workspace.",
         "Ground every claim in tool results; never invent shorts, numbers or dates.",
         GENERATE ? "If you made a video yourself, prepare_upload gives a curl command that sends the file straight to booq; review_video then tells you what to fix, and you upload the improved version with shortId. Typical flow: create_short, then write_script, generate_storyboard, then create_job create_video." : "Typical flow: workspace_overview, list_tasks, then create_task or update_task. Attach a finished video with prepare_task_upload (curl straight to booq) or attach_file, run review_task_video, then turn the issues into comments or new tasks and re-attach the fixed version.",
+        "Schedules live in booq itself: create_event puts something in the calendar and booq reminds the team in its notifications. Google Calendar is only an optional copy.",
         "Posting, approving a storyboard and spending decisions stay with the human in the booq app.",
       ].join("\n"),
     },
@@ -474,6 +484,126 @@ export function buildServer() {
         ...(dueDate !== undefined ? { dueDate: dueDate === "none" ? null : dueDate } : {}),
         ...(project ? { projectId: await projectId(project) } : {}),
       })),
+  );
+
+  /* ---------- schedule ---------- */
+
+  const when = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/).describe("Date and time like 2026-12-14T09:00. Without an offset it is read in the workspace's timezone, which is how people there say the time.");
+  const remind = z.number().int().min(0).max(40320).nullable().describe("Minutes before the start that booq sends a reminder to the notifications. 15 by default, null for no reminder.");
+  const eventLine = (e: Record<string, unknown>) => ({ id: e.id, title: e.title, detail: e.detail || undefined, starts: e.startsLocal, startsAt: e.startsAt, endsAt: e.endsAt, remindMin: e.remindMin, task: e.taskDisplayId ?? undefined, onGoogleCalendar: e.onGoogle });
+
+  server.registerTool(
+    "list_events",
+    {
+      description: "List what is scheduled in booq's calendar, soonest first. Defaults to the next 14 days.",
+      inputSchema: { from: when.optional(), to: when.optional().describe("End of the range. Defaults to 14 days after from.") },
+    },
+    tool(async ({ from, to }: { from?: string; to?: string }) => {
+      const start = from ? new Date(from) : new Date();
+      const p = new URLSearchParams({ from: from ?? start.toISOString() });
+      p.set("to", to ?? new Date(start.getTime() + 14 * 864e5).toISOString());
+      const r = await api<{ data: Record<string, unknown>[] }>("GET", `/events?${p}`);
+      return r.data.map(eventLine);
+    }),
+  );
+
+  server.registerTool(
+    "create_event",
+    {
+      description: "Schedule something in booq's calendar, for example a shoot, a review call or a publishing slot. It reminds the team through the notifications; it is copied to Google Calendar only if the workspace connected one.",
+      inputSchema: {
+        title: z.string().min(1),
+        startsAt: when,
+        endsAt: when.optional().describe("Defaults to 30 minutes after the start. Give this or durationMin."),
+        durationMin: z.number().int().min(1).max(10080).optional(),
+        detail: z.string().optional(),
+        remindMin: remind.optional(),
+        task: taskRef.optional().describe("Link the event to a task, so the reminder opens it."),
+      },
+    },
+    tool(async ({ task, durationMin, endsAt, startsAt, ...rest }: { title: string; startsAt: string; endsAt?: string; durationMin?: number; detail?: string; remindMin?: number | null; task?: string }) => {
+      if (endsAt && durationMin) throw new BooqError(0, "Give endsAt or durationMin, not both.");
+      const end = endsAt ?? (durationMin ? await endAfter(startsAt, durationMin) : undefined);
+      return eventLine(await api("POST", "/events", { ...rest, startsAt, ...(end ? { endsAt: end } : {}), ...(task ? { taskId: await taskId(task) } : {}) }));
+    }),
+  );
+
+  server.registerTool(
+    "update_event",
+    {
+      description: "Move or change an event. Moving only startsAt keeps its length. A new time or reminder makes the reminder fire again.",
+      inputSchema: {
+        id: z.string().describe("Event id from list_events."),
+        title: z.string().min(1).optional(),
+        startsAt: when.optional(),
+        endsAt: when.optional(),
+        detail: z.string().optional(),
+        remindMin: remind.optional(),
+        task: z.string().optional().describe("A task id like T-12, or 'none' to unlink."),
+      },
+    },
+    tool(async ({ id, task, ...rest }: { id: string; task?: string; [k: string]: unknown }) =>
+      eventLine(await api("PATCH", `/events/${id}`, { ...rest, ...(task !== undefined ? { taskId: task === "none" ? null : await taskId(task) } : {}) }))),
+  );
+
+  server.registerTool(
+    "delete_event",
+    { description: "Remove an event from booq's calendar, and from Google Calendar if it was copied there.", inputSchema: { id: z.string().describe("Event id from list_events.") } },
+    tool(async ({ id }: { id: string }) => {
+      await api("DELETE", `/events/${id}`);
+      return "Deleted.";
+    }),
+  );
+
+  /* ---------- account growth ---------- */
+
+  const count = z.number().int().min(0).optional();
+  server.registerTool(
+    "record_account_metrics",
+    {
+      description:
+        "Send what you read off social accounts (followers, views, likes and so on). Each call stores timestamped readings; booq works out the growth itself and shows it live on its Growth page. Send only numbers you actually read, never estimates, and send them again whenever you read them again: growth needs at least two readings of the same account.",
+      inputSchema: {
+        readings: z
+          .array(
+            z.object({
+              platform: z.enum(PLATFORMS),
+              handle: z.string().min(1).describe("The account's handle, with or without @."),
+              followers: count,
+              following: count,
+              posts: count.describe("How many posts the account has."),
+              views: count.describe("Total views."),
+              likes: count.describe("Total likes."),
+              comments: count.describe("Total comments."),
+              shares: count.describe("Total shares."),
+              at: z.string().optional().describe("When you read it, as an ISO time with Z or an offset. Defaults to now."),
+              note: z.string().optional(),
+            }),
+          )
+          .min(1)
+          .max(200),
+      },
+    },
+    tool(async ({ readings }: { readings: Record<string, unknown>[] }) => api("POST", "/metrics", { readings })),
+  );
+
+  server.registerTool(
+    "get_account_growth",
+    {
+      description:
+        "How the social accounts are growing, worked out by booq from the readings: latest numbers, change over the range (amount, percent and per day), totals across accounts, and a few plain-language insights. Use it to decide what to do next, for example which account is stalling.",
+      inputSchema: { range: z.enum(["1h", "24h", "7d", "30d", "90d"]).optional().describe("Defaults to 7d.") },
+    },
+    tool(async ({ range }: { range?: string }) => {
+      const g = await api<{ range: string; updatedAt: string | null; totals: unknown; insights: string[]; accounts: Record<string, unknown>[] }>("GET", `/growth?range=${range ?? "7d"}`);
+      return {
+        range: g.range,
+        lastReading: g.updatedAt,
+        totals: g.totals,
+        insights: g.insights,
+        accounts: g.accounts.map(({ series: _series, ...rest }) => rest),
+      };
+    }),
   );
 
   server.registerTool(

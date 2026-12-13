@@ -26,6 +26,8 @@ export function MonthGrid({ cal }: { cal: CalendarState }) {
             day={d}
             month={cal.cursor}
             posts={cal.postsOn(d)}
+            events={cal.eventsOn(d)}
+            onOpenEvent={cal.openEvent}
             google={cal.googleOn(d).length}
             selected={isSameDay(d, cal.selected)}
             onSelect={() => cal.setSelected(d)}

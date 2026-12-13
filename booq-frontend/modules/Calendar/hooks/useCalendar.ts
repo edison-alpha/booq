@@ -16,8 +16,9 @@ import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useGoogleEvents } from "@/lib/api/connect";
+import { useEvents } from "@/lib/api/events";
 import { usePostAction, usePosts, useUpdatePost } from "@/lib/api/hooks";
-import type { Platform, Post } from "@/lib/api/types";
+import type { CalendarEvent, Platform, Post } from "@/lib/api/types";
 import { VIEWS, WEEK } from "@/modules/Calendar/utils/constant";
 
 const ACTION_MESSAGE = {
@@ -46,6 +47,15 @@ export function useCalendar() {
     new Date(range.from.getFullYear(), range.from.getMonth(), range.from.getDate()),
     new Date(range.to.getFullYear(), range.to.getMonth(), range.to.getDate() + 1),
   );
+  const events = useEvents(
+    new Date(range.from.getFullYear(), range.from.getMonth(), range.from.getDate()),
+    new Date(range.to.getFullYear(), range.to.getMonth(), range.to.getDate() + 1),
+  );
+  const eventsOn = (day: Date) =>
+    (events.data?.data ?? [])
+      .filter((e) => isSameDay(new Date(e.startsAt), day))
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  const [editing, setEditing] = useState<{ event: CalendarEvent | null } | null>(null);
   const googleOn = (day: Date) =>
     (google.data?.events ?? []).filter((e) => isSameDay(new Date(e.start), day));
 
@@ -97,6 +107,11 @@ export function useCalendar() {
     postsOn,
     google,
     googleOn,
+    events,
+    eventsOn,
+    editing,
+    openEvent: (event: CalendarEvent | null) => setEditing({ event }),
+    closeEvent: () => setEditing(null),
     failed: posts.filter((p) => p.status === "failed"),
     view,
     setView: (v: typeof view) => void setView(v),

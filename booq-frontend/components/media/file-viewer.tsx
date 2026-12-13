@@ -5,6 +5,8 @@ import { IconButton } from "@/components/button/button";
 import { Icon } from "@/components/icon/icon";
 import { Skeleton } from "@/components/loading/skeleton";
 import { FullModal } from "@/components/modal/full-modal";
+import { Select } from "@/components/select/select";
+import { MEDIA_SIZES, pxOf, useMediaSize, type MediaSize } from "@/lib/media-size";
 
 export type ViewFile = {
   id: string;
@@ -68,6 +70,8 @@ function TextBody({ url }: { url: string }) {
 
 function Body({ f }: { f: ViewFile }) {
   const type = fileType(f);
+  const [imageSize] = useMediaSize("image");
+  const [videoSize] = useMediaSize("video");
   if (!f.url)
     return (
       <p className="m-auto text-[13px] text-t3">
@@ -76,12 +80,22 @@ function Body({ f }: { f: ViewFile }) {
     );
   if (type === "image")
     return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={f.url}
-        alt={f.name}
-        className="m-auto max-h-full max-w-full object-contain p-4"
-      />
+      <div className="flex size-full overflow-auto">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={f.url}
+          alt={f.name}
+          style={{
+            width: pxOf("image", imageSize),
+            maxWidth: imageSize === "full" ? "none" : "100%",
+          }}
+          className={
+            imageSize === "fit"
+              ? "m-auto max-h-full max-w-full object-contain p-4"
+              : "m-auto h-auto shrink-0 p-4"
+          }
+        />
+      </div>
     );
   if (type === "video")
     return (
@@ -91,7 +105,8 @@ function Body({ f }: { f: ViewFile }) {
         controls
         autoPlay
         playsInline
-        className="m-auto max-h-full max-w-full bg-black"
+        style={{ width: pxOf("video", videoSize), maxWidth: "100%" }}
+        className="m-auto max-h-full bg-black"
       />
     );
   if (type === "audio")
@@ -139,6 +154,21 @@ function Body({ f }: { f: ViewFile }) {
         This type of file cannot be previewed. Download it to open it.
       </span>
     </div>
+  );
+}
+
+/** Picks how big a picture or a video is shown. The choice is kept for next time. */
+function SizeSelect({ type }: { type: "image" | "video" }) {
+  const [size, setSize] = useMediaSize(type);
+  return (
+    <Select<MediaSize>
+      variant="ghost"
+      label={type === "image" ? "Picture size" : "Video size"}
+      align="end"
+      value={size}
+      onChange={setSize}
+      options={MEDIA_SIZES[type].map((c) => ({ value: c.value, label: c.label }))}
+    />
   );
 }
 
@@ -202,6 +232,9 @@ export function FileViewer({
                   onClick={() => onIndex(index + 1)}
                 />
               </>
+            )}
+            {(fileType(f) === "image" || fileType(f) === "video") && (
+              <SizeSelect type={fileType(f) as "image" | "video"} />
             )}
             {onDownload && f.url && (
               <IconButton

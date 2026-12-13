@@ -7,6 +7,7 @@ export const PAGE_NAMES: Record<string, string> = {
   projects: "projects",
   tasks: "your tasks",
   analytics: "analytics",
+  growth: "account growth",
   pipeline: "the pipeline",
   shorts: "this short",
   jobs: "jobs",
@@ -56,6 +57,7 @@ const WORK: { group: string; items: NavItem[] }[] = [
       { href: "/projects", label: "Projects", icon: "folder" },
       { href: "/tasks", label: "My tasks", icon: "check" },
       { href: "/assets", label: "Files", icon: "attach" },
+      { href: "/growth", label: "Growth", icon: "chart" },
     ],
   },
 ];
@@ -106,6 +108,7 @@ export const TITLES: Record<string, string> = {
   tasks: "My tasks",
   docs: "Docs",
   analytics: "Analytics",
+  growth: "Growth",
   pipeline: "Content Pipeline",
   shorts: "Content Pipeline",
   script: "AI Script Studio",

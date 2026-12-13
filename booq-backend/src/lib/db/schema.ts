@@ -624,4 +624,48 @@ update tasks t set topic = coalesce(
 create index tasks_topic on tasks (project_id, topic);
 `,
   },
+  {
+    id: "019_events",
+    // Events are scheduled in booq itself. Google Calendar is an optional mirror: gcal_hash remembers what was last sent.
+    sql: `
+create table events (
+  id text primary key,
+  workspace_id text not null references workspaces(id) on delete cascade,
+  title text not null,
+  detail text not null default '',
+  starts_at timestamptz not null,
+  ends_at timestamptz not null,
+  remind_min integer,
+  reminded_at timestamptz,
+  task_id text references tasks(id) on delete set null,
+  created_by text references users(id) on delete set null,
+  gcal_event_id text,
+  gcal_hash text,
+  created_at timestamptz not null default now()
+);
+create index events_ws on events (workspace_id, starts_at);
+`,
+  },
+  {
+    id: "020_account_metrics",
+    // One row per reading of an account. Growth is worked out from the rows, never stored.
+    sql: `
+create table account_metrics (
+  id text primary key,
+  workspace_id text not null references workspaces(id) on delete cascade,
+  platform text not null,
+  handle text not null,
+  followers bigint,
+  following bigint,
+  posts bigint,
+  views bigint,
+  likes bigint,
+  comments bigint,
+  shares bigint,
+  note text not null default '',
+  at timestamptz not null default now()
+);
+create index account_metrics_ws on account_metrics (workspace_id, at desc);
+`,
+  },
 ];

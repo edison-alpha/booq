@@ -9,6 +9,8 @@ log("server.started", { port: env().port });
 
 const { startDueAlerts } = await import("./routes/projects.ts");
 startDueAlerts();
+const { startEventReminders } = await import("./routes/events.ts");
+startEventReminders();
 
 if (env().workerEnabled) {
   const { startWorker } = await import("./worker/index.ts");

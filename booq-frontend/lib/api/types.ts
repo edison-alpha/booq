@@ -679,6 +679,71 @@ export interface MemberComment {
 }
 
 /** What one person is doing in the project tool: real counts, their open tasks and their latest comments. */
+/** Numbers an AI (or anyone) reads off a social account and sends to booq. booq stores each reading and works out the growth. */
+export const GROWTH_METRICS = [
+  "followers",
+  "following",
+  "posts",
+  "views",
+  "likes",
+  "comments",
+  "shares",
+] as const;
+export type GrowthMetric = (typeof GROWTH_METRICS)[number];
+export const GROWTH_RANGES = ["1h", "24h", "7d", "30d", "90d"] as const;
+export type GrowthRange = (typeof GROWTH_RANGES)[number];
+
+export interface GrowthChange {
+  from: number;
+  to: number;
+  delta: number;
+  /** Percent change, or null when it started from zero. */
+  pct: number | null;
+  /** The change spread over a day, from the time between the first and the last reading. */
+  perDay: number;
+}
+
+export interface GrowthAccount {
+  platform: Platform;
+  handle: string;
+  latest: Partial<Record<GrowthMetric, number>>;
+  /** Only for a metric that has at least two readings in the range. */
+  change: Partial<Record<GrowthMetric, GrowthChange>>;
+  series: ({ at: string } & Partial<Record<GrowthMetric, number>>)[];
+  readings: number;
+  firstAt: string;
+  lastAt: string;
+}
+
+export interface Growth {
+  range: GrowthRange;
+  /** Changes whenever a reading is added or removed, and once a minute, so a poller can ask only for what is new. */
+  version: string;
+  updatedAt: string | null;
+  totals: Partial<Record<GrowthMetric, { value: number; delta: number | null }>>;
+  insights: string[];
+  accounts: GrowthAccount[];
+}
+
+/** Something scheduled in booq's own calendar. A reminder reaches the notifications `remindMin` minutes before it starts. */
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  detail: string;
+  /** ISO instants. */
+  startsAt: string;
+  endsAt: string;
+  /** The start as people in the workspace's timezone read it, for example "Mon, 14 Dec, 09:00". */
+  startsLocal: string;
+  remindMin: number | null;
+  taskId: string | null;
+  taskDisplayId: string | null;
+  projectDisplayId: string | null;
+  createdByName: string | null;
+  /** True once it has been copied to the connected Google Calendar. */
+  onGoogle: boolean;
+}
+
 export interface MemberActivity {
   openTasks: number;
   doneThisMonth: number;
@@ -748,7 +813,7 @@ export interface Notification {
   detail: string;
   at: string;
   unread: boolean;
-  kind: "Mentions" | "Jobs" | "Accounts" | "Tasks";
+  kind: "Mentions" | "Jobs" | "Accounts" | "Tasks" | "Events";
   href: string;
 }
 

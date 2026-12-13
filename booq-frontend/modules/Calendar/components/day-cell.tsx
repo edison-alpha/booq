@@ -2,14 +2,17 @@
 
 import { useDroppable } from "@dnd-kit/core";
 import { format, isSameMonth, isToday } from "date-fns";
-import { type Post } from "@/lib/api/types";
+import type { CalendarEvent, Post } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
+import { EventChip } from "@/modules/Calendar/shared/event-chip";
 import { PostChip } from "@/modules/Calendar/shared/post-chip";
 
 export function DayCell({
   day,
   month,
   posts,
+  events = [],
+  onOpenEvent,
   google = 0,
   selected,
   onSelect,
@@ -17,6 +20,8 @@ export function DayCell({
   day: Date;
   month: Date;
   posts: Post[];
+  events?: CalendarEvent[];
+  onOpenEvent?: (e: CalendarEvent) => void;
   google?: number;
   selected: boolean;
   onSelect: () => void;
@@ -44,14 +49,23 @@ export function DayCell({
       >
         {format(day, "d")}
       </span>
-      {posts.slice(0, 3).map((p) => (
+      {events.slice(0, 3).map((e) => (
+        <EventChip
+          key={e.id}
+          event={e}
+          onOpen={(x) => onOpenEvent?.(x)}
+        />
+      ))}
+      {posts.slice(0, Math.max(0, 3 - events.length)).map((p) => (
         <PostChip
           key={p.id}
           post={p}
           compact
         />
       ))}
-      {posts.length > 3 && <span className="text-[11px] text-t3">+{posts.length - 3} more</span>}
+      {posts.length + events.length > 3 && (
+        <span className="text-[11px] text-t3">+{posts.length + events.length - 3} more</span>
+      )}
       {google > 0 && <span className="mt-auto text-[11px] text-t3">{google} on Google</span>}
     </div>
   );

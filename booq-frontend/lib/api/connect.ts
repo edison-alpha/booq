@@ -75,14 +75,22 @@ export const useAssetLink = (assetId: string | null | undefined) =>
     staleTime: 4 * 60_000,
   });
 
-/** Opens a short-lived download link for stored files. */
+/**
+ * Asks the server for a short-lived download link, then lets the browser fetch the file from it. The server
+ * answers with "attachment", so the browser saves the file itself: nothing is read into the page's memory.
+ */
 export async function downloadAssets(ids: string[]) {
-  for (const id of ids) {
-    const { url, name } = await api<{ url: string; name: string }>(`/assets/${id}/link?download=1`);
+  for (const [i, id] of ids.entries()) {
+    const { url } = await api<{ url: string; name: string }>(`/assets/${id}/link?download=1`);
     const a = document.createElement("a");
     a.href = url;
-    a.download = name;
+    a.rel = "noopener";
+    a.hidden = true;
+    document.body.append(a);
     a.click();
+    a.remove();
+    // Browsers drop a burst of downloads, so several files go one after another.
+    if (i < ids.length - 1) await new Promise((r) => setTimeout(r, 400));
   }
 }
 

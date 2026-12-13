@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Cover } from "@/components/media/cover";
+import { LazyVideo } from "@/components/media/lazy-video";
+import { Segmented } from "@/components/tabs/segmented";
+import { MEDIA_SIZES, pxOf, useMediaSize } from "@/lib/media-size";
 import { toast } from "sonner";
 import { downloadAssets } from "@/lib/api/connect";
 import { useProjects, useTask, useTaskActions } from "@/lib/api/projects";
@@ -35,10 +38,13 @@ const when = (iso: string) =>
   });
 
 /** A real preview of the file: the picture itself, the first frame of a video, or an icon for the rest. */
-function Tile({ a }: { a: TaskAttachment }) {
+function Tile({ a, height }: { a: TaskAttachment; height: number }) {
   const type = fileType(a);
   return (
-    <span className="relative grid h-40 w-full place-items-center overflow-hidden rounded-xl bg-black/40">
+    <span
+      style={{ height }}
+      className="relative grid w-full place-items-center overflow-hidden rounded-xl bg-black/40"
+    >
       {type === "image" && a.url ? (
         <Cover
           src={a.url}
@@ -46,13 +52,7 @@ function Tile({ a }: { a: TaskAttachment }) {
         />
       ) : type === "video" && a.url ? (
         <>
-          <video
-            src={`${a.url}#t=0.5`}
-            preload="metadata"
-            muted
-            playsInline
-            className="size-full object-cover"
-          />
+          <LazyVideo src={a.url} />
           <span className="absolute grid size-10 place-items-center rounded-full bg-black/55">
             <Icon
               name="play"
@@ -79,6 +79,7 @@ function Attachments({ t }: { t: TaskDetail }) {
   const file = useRef<HTMLInputElement>(null);
   const [reviewing, setReviewing] = useState<string | null>(null);
   const [open, setOpen] = useState<number | null>(null);
+  const [tile, setTile] = useMediaSize("tile");
   return (
     <section
       aria-label="Attachments"
@@ -88,6 +89,14 @@ function Attachments({ t }: { t: TaskDetail }) {
         <h3 className="flex-1 text-[13px] font-semibold">
           Attachments ({t.attachmentList.length})
         </h3>
+        {t.attachmentList.length > 0 && (
+          <Segmented
+            label="Preview size"
+            value={tile}
+            onChange={setTile}
+            options={MEDIA_SIZES.tile}
+          />
+        )}
         <Button
           size="sm"
           icon="upload"
@@ -133,7 +142,10 @@ function Attachments({ t }: { t: TaskDetail }) {
                 aria-label={`View ${a.name}`}
                 className="rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-blue2 disabled:cursor-default"
               >
-                <Tile a={a} />
+                <Tile
+                  a={a}
+                  height={pxOf("tile", tile) ?? 160}
+                />
               </button>
               <div className="flex items-center gap-2 px-1">
                 <span className="min-w-0 flex-1">

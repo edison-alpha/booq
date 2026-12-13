@@ -12,6 +12,7 @@ import {
 } from "@dnd-kit/core";
 import { useRef, useState } from "react";
 import { Cover } from "@/components/media/cover";
+import { LazyVideo } from "@/components/media/lazy-video";
 import { toast } from "sonner";
 import { downloadAssets } from "@/lib/api/connect";
 import { useStatusActions, useTaskActions } from "@/lib/api/projects";
@@ -68,13 +69,7 @@ function CardFiles({ files, total }: { files: TaskFile[]; total: number }) {
                 />
               ) : type === "video" ? (
                 <>
-                  <video
-                    src={`${f.url}#t=0.5`}
-                    preload="metadata"
-                    muted
-                    playsInline
-                    className="size-full object-cover"
-                  />
+                  <LazyVideo src={f.url} />
                   <span className="absolute grid size-8 place-items-center rounded-full bg-black/55">
                     <Icon
                       name="play"

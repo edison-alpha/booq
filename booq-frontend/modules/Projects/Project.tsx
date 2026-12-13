@@ -86,7 +86,8 @@ function ProjectView({ id, slug, taskRef }: { id: string; slug: string; taskRef?
   const query = view === "list" ? "" : `?view=${view}`;
   const setOpen = (t: string | null) => {
     setOpenState(t);
-    if (!t) window.history.replaceState(null, "", `/projects/${slug}${query}`);
+    // Opened from a direct /P-3/T-12 link: closing returns to the project page as a real navigation.
+    if (!t && taskRef) router.replace(`/projects/${slug}${query}`);
   };
 
   // Open the task named by the link: /projects/P-3/T-12, or the old ?task=<id> form.
@@ -99,11 +100,6 @@ function ProjectView({ id, slug, taskRef }: { id: string; slug: string; taskRef?
     if (t) setOpenState(t.id);
   }, [started, loaded, taskRef, legacy]);
 
-  // While a task is open the address bar reads /projects/P-3/T-12.
-  useEffect(() => {
-    const t = open ? loaded?.find((x) => x.id === open) : null;
-    if (t) window.history.replaceState(null, "", `/projects/${slug}/${t.displayId}${query}`);
-  }, [open, loaded, slug, query]);
   /** null: closed. "": open with the project's default status. Otherwise the key of the status to start in. */
   const [adding, setAdding] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);

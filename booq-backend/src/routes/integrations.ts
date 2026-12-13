@@ -26,7 +26,7 @@ const CATALOG: Cat[] = [
   { id: "zapier", name: "Zapier", group: "Storage and workflow", description: "Trigger 6,000 apps", connect: "none" },
   { id: "canva", name: "Canva", group: "Storage and workflow", description: "Thumbnails and covers", connect: "none" },
   { id: "mcp", name: "MCP server", group: "Storage and workflow", description: "Bring your own tools", connect: "none" },
-  { id: "googlecalendar", name: "Google Calendar", group: "Storage and workflow", description: "Scheduled posts appear in your calendar and move when you reschedule them", connect: "google" },
+  { id: "googlecalendar", name: "Google Calendar", group: "Storage and workflow", description: "Optional copy of booq events and scheduled posts. booq reminds you either way", connect: "google" },
   { id: "youtube", name: "YouTube", group: "Social publishing", description: "Upload shorts straight to your channel", connect: "google" },
   { id: "ayrshare", name: "Social publishing hub", group: "Social publishing", description: "Post to TikTok, Instagram, Facebook, Threads and X through one key", connect: "api_key" },
 ];

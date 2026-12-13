@@ -8,6 +8,7 @@ import { ErrorState } from "@/components/empty/error-state";
 import { PageHead } from "@/components/layout/page-head";
 import { Skeleton } from "@/components/loading/skeleton";
 import { CalendarToolbar } from "@/modules/Calendar/components/calendar-toolbar";
+import { EventDialog } from "@/modules/Calendar/components/event-dialog";
 import { DayPanel } from "@/modules/Calendar/components/day-panel";
 import { FailedPostsCard } from "@/modules/Calendar/components/failed-posts-card";
 import { ListView } from "@/modules/Calendar/components/list-view";
@@ -25,19 +26,42 @@ export function CalendarView() {
     <>
       <PageHead
         title="Calendar"
-        subtitle="All scheduled and published posts. Drag a post to another day to reschedule it."
+        subtitle="Scheduled posts and events. Drag a post to another day to reschedule it. Events remind you in your notifications."
         actions={
-          <Link href="/composer">
+          <>
             <Button
-              variant="primary"
-              icon="plus"
+              icon="calendar"
+              onClick={() => cal.openEvent(null)}
             >
-              New post
+              New event
             </Button>
-          </Link>
+            <Link href="/composer">
+              <Button
+                variant="primary"
+                icon="plus"
+              >
+                New post
+              </Button>
+            </Link>
+          </>
         }
       />
       <CalendarToolbar cal={cal} />
+      {cal.events.isError && (
+        <p
+          role="alert"
+          className="text-[13px] text-red"
+        >
+          Events could not be loaded: {cal.events.error.message}{" "}
+          <button
+            type="button"
+            onClick={() => cal.events.refetch()}
+            className="underline underline-offset-2"
+          >
+            Try again
+          </button>
+        </p>
+      )}
 
       {query.isPending && <Skeleton className="h-[520px]" />}
       {query.isError && (
@@ -72,6 +96,8 @@ export function CalendarView() {
                 <DayPanel
                   day={cal.selected}
                   posts={cal.postsOn(cal.selected)}
+                  events={cal.eventsOn(cal.selected)}
+                  onOpenEvent={cal.openEvent}
                   google={
                     cal.google.data?.connected ? { events: cal.googleOn(cal.selected) } : null
                   }
@@ -87,6 +113,14 @@ export function CalendarView() {
           </div>
           <DragOverlay>{cal.dragging && <PostChip post={cal.dragging} />}</DragOverlay>
         </DndContext>
+      )}
+      {cal.editing && (
+        <EventDialog
+          key={cal.editing.event?.id ?? "new"}
+          event={cal.editing.event}
+          day={cal.selected}
+          onClose={cal.closeEvent}
+        />
       )}
     </>
   );

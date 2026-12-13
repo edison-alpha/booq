@@ -123,6 +123,7 @@ export const calendarConnected = async (ws: string) => !!(await getRaw(tokenName
 export async function unlinkCalendar(ws: string) {
   await delRaw(tokenName("calendar", ws), `gcalid:${ws}`);
   await (await db()).query("update posts set gcal_event_id = null, gcal_synced_at = null where workspace_id = $1", [ws]);
+  await (await db()).query("update events set gcal_event_id = null, gcal_hash = null where workspace_id = $1", [ws]);
 }
 
 /* ---------- Calendar events for scheduled posts ---------- */
@@ -179,7 +180,48 @@ export async function syncCalendar(ws: string): Promise<{ created: number; updat
     await d.query("update posts set gcal_event_id = null, gcal_synced_at = null where id = $1", [p.id]);
     out.removed++;
   }
+  await syncOwnEvents(ws, base, token, out);
   return out;
+}
+
+type EventRow = { id: string; title: string; detail: string; starts_at: string | Date; ends_at: string | Date; remind_min: number | null; gcal_event_id: string | null; gcal_hash: string | null };
+
+const when = (v: string | Date) => (v instanceof Date ? v : new Date(v)).toISOString();
+
+const ownEventBody = (e: EventRow) => ({
+  summary: e.title,
+  description: e.detail || "Scheduled in booq.",
+  start: { dateTime: when(e.starts_at) },
+  end: { dateTime: when(e.ends_at) },
+  reminders: e.remind_min === null ? { useDefault: false, overrides: [] } : { useDefault: false, overrides: [{ method: "popup", minutes: e.remind_min }] },
+});
+
+/** Mirrors events made in booq: new ones are added, changed ones updated. Deleting an event drops its copy in the route. */
+async function syncOwnEvents(ws: string, base: string, token: string, out: { created: number; updated: number }) {
+  const d = await db();
+  const rows = await d.query<EventRow>(
+    "select id, title, detail, starts_at, ends_at, remind_min, gcal_event_id, gcal_hash from events where workspace_id = $1 and ends_at > now() - interval '1 day'",
+    [ws],
+  );
+  for (const e of rows) {
+    const body = JSON.stringify(ownEventBody(e));
+    if (e.gcal_event_id && e.gcal_hash === body) continue;
+    let id = e.gcal_event_id;
+    if (id) {
+      try {
+        await api(`${base}/${id}`, token, { method: "PUT", body });
+        out.updated++;
+      } catch (err) {
+        if (!/not found|deleted/i.test((err as Error).message)) throw err;
+        id = null;
+      }
+    }
+    if (!id) {
+      id = (await api<{ id: string }>(base, token, { method: "POST", body })).id;
+      out.created++;
+    }
+    await d.query("update events set gcal_event_id = $2, gcal_hash = $3 where id = $1", [e.id, id, body]);
+  }
 }
 
 export type GoogleEvent = { id: string; title: string; start: string; end: string; allDay: boolean; link: string | null };
@@ -193,7 +235,9 @@ export async function listGoogleEvents(ws: string, from: Date, to: Date): Promis
   const url = new URL(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events`);
   url.search = new URLSearchParams({ timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "250" }).toString();
   const r = await api<{ items?: { id: string; status?: string; summary?: string; htmlLink?: string; start?: { dateTime?: string; date?: string }; end?: { dateTime?: string; date?: string } }[] }>(url.toString(), token);
-  const ours = new Set((await (await db()).query<{ gcal_event_id: string }>("select gcal_event_id from posts where workspace_id = $1 and gcal_event_id is not null", [ws])).map((x) => x.gcal_event_id));
+  const ours = new Set(
+    (await (await db()).query<{ gcal_event_id: string }>("select gcal_event_id from posts where workspace_id = $1 and gcal_event_id is not null union select gcal_event_id from events where workspace_id = $1 and gcal_event_id is not null", [ws])).map((x) => x.gcal_event_id),
+  );
   const events = (r.items ?? [])
     .filter((e) => e.status !== "cancelled" && !ours.has(e.id) && (e.start?.dateTime || e.start?.date))
     .map((e) => ({

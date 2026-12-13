@@ -37,6 +37,8 @@ export function WeekGrid({ cal }: { cal: CalendarState }) {
           key={d.toISOString()}
           day={d}
           posts={cal.postsOn(d)}
+          events={cal.eventsOn(d)}
+          onOpenEvent={cal.openEvent}
         />
       ))}
     </div>

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Cover } from "@/components/media/cover";
+import { LazyVideo } from "@/components/media/lazy-video";
 import { useProjectFiles } from "@/lib/api/projects";
 import type { ProjectFile } from "@/lib/api/types";
 import { Button } from "@/components/button/button";
@@ -29,12 +30,7 @@ function Thumb({ f, onClick }: { f: ProjectFile; onClick: () => void }) {
             sizes="(min-width: 1280px) 240px, (min-width: 640px) 33vw, 50vw"
           />
         ) : type === "video" && f.url ? (
-          <video
-            src={`${f.url}#t=0.5`}
-            preload="metadata"
-            muted
-            className="size-full object-cover"
-          />
+          <LazyVideo src={f.url} />
         ) : (
           <Icon
             name={type === "audio" ? "music" : "doc"}

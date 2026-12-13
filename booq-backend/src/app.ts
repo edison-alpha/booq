@@ -4,6 +4,8 @@ import { AppError, problem } from "./lib/errors.ts";
 import { env } from "./lib/env.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { connectRoutes } from "./routes/connect.ts";
+import { growthRoutes } from "./routes/growth.ts";
+import { eventRoutes } from "./routes/events.ts";
 import { hermesRoutes } from "./routes/hermes.ts";
 import { integrationsRoutes } from "./routes/integrations.ts";
 import { jobsRoutes } from "./routes/jobs.ts";
@@ -53,6 +55,8 @@ export function buildApp() {
   hermesRoutes(app);
   integrationsRoutes(app);
   connectRoutes(app);
+  eventRoutes(app);
+  growthRoutes(app);
   return app;
 }
 
