@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Cover } from "@/components/media/cover";
 import { useProjectFiles } from "@/lib/api/projects";
 import type { ProjectFile } from "@/lib/api/types";
 import { Button } from "@/components/button/button";
@@ -23,12 +24,9 @@ function Thumb({ f, onClick }: { f: ProjectFile; onClick: () => void }) {
         className="relative grid aspect-video place-items-center bg-s2 outline-none focus-visible:ring-2 focus-visible:ring-blue2"
       >
         {type === "image" && f.url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <Cover
             src={f.url}
-            alt=""
-            loading="lazy"
-            className="size-full object-cover"
+            sizes="(min-width: 1280px) 240px, (min-width: 640px) 33vw, 50vw"
           />
         ) : type === "video" && f.url ? (
           <video

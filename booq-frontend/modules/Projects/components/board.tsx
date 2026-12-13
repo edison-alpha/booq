@@ -11,6 +11,7 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core";
 import { useRef, useState } from "react";
+import { Cover } from "@/components/media/cover";
 import { toast } from "sonner";
 import { downloadAssets } from "@/lib/api/connect";
 import { useStatusActions, useTaskActions } from "@/lib/api/projects";
@@ -57,13 +58,9 @@ function CardFiles({ files, total }: { files: TaskFile[]; total: number }) {
               )}
             >
               {type === "image" ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
+                <Cover
                   src={f.url}
-                  alt=""
-                  loading="lazy"
-                  draggable={false}
-                  className="size-full object-cover"
+                  sizes="290px"
                 />
               ) : type === "video" ? (
                 <>

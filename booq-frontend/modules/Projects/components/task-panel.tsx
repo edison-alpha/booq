@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Cover } from "@/components/media/cover";
 import { toast } from "sonner";
 import { downloadAssets } from "@/lib/api/connect";
 import { useProjects, useTask, useTaskActions } from "@/lib/api/projects";
@@ -38,12 +39,9 @@ function Tile({ a }: { a: TaskAttachment }) {
   return (
     <span className="relative grid h-40 w-full place-items-center overflow-hidden rounded-xl bg-black/40">
       {type === "image" && a.url ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
+        <Cover
           src={a.url}
-          alt=""
-          loading="lazy"
-          className="size-full object-cover"
+          sizes="(min-width: 1024px) 40vw, 90vw"
         />
       ) : type === "video" && a.url ? (
         <>

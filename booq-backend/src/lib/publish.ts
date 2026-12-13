@@ -13,7 +13,8 @@ const sign = (key: string, exp: number) =>
 
 /** A link that serves one file without a login for a short while, so a publishing service can fetch the video. */
 export function publicFileUrl(key: string, ttlSec = 3600): string {
-  const exp = Math.floor(Date.now() / 1000) + ttlSec;
+  // Rounded to 30 minutes so the same file keeps the same link between requests. That lets browsers and the image cache reuse it.
+  const exp = Math.ceil(Date.now() / 1000 / 1800) * 1800 + ttlSec;
   return `${env().apiOrigin}/api/public/files/${key}?e=${exp}&s=${sign(key, exp)}`;
 }
 

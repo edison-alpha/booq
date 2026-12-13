@@ -1,6 +1,7 @@
 "use client";
 
 import type { Asset } from "@/lib/api/types";
+import { Cover } from "@/components/media/cover";
 import { C } from "@/lib/pipeline-meta";
 import { Icon } from "@/components/icon/icon";
 import { Logo } from "@/components/icon/logo";
@@ -16,12 +17,9 @@ export function Thumb({ a, tall }: { a: Asset; tall?: number }) {
       style={{ height: tall ?? 150 }}
     >
       {cover ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
+        <Cover
           src={cover}
-          alt=""
-          loading="lazy"
-          className="size-full object-cover"
+          sizes="(min-width: 1280px) 240px, (min-width: 640px) 33vw, 50vw"
         />
       ) : a.kind === "Video" && a.url ? (
         <video
