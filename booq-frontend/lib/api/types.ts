@@ -679,6 +679,9 @@ export interface Workspace {
   /** How pictures and video look in this workspace: characters, colours, mood. Used for storyboards, picture prompts and the video director. */
   visualStyle: string;
   about?: string;
+  /** Icon key and tile colour of the workspace in the sidebar. An empty icon shows the first letter. */
+  icon: string;
+  color: string;
   language?: "Indonesian" | "English" | "Both";
   timezone?: string;
 }

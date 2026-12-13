@@ -97,7 +97,8 @@ export function connectRoutes(app: AnyElysia) {
       const [r] = await q<{ name: string; storage_key: string | null }>("select name, storage_key from assets where id = $1 and workspace_id = $2", [params.id, a.workspaceId]);
       if (!r) throw notFound("Asset");
       if (!r.storage_key) throw invalid("This asset has no stored file to download.");
-      return { name: r.name, url: publicFileUrl(r.storage_key, query?.play === "1" ? 3600 : 300) };
+      const url = publicFileUrl(r.storage_key, query?.play === "1" ? 3600 : 300);
+      return { name: r.name, url: query?.download === "1" ? `${url}&dl=${encodeURIComponent(r.name)}` : url };
     }),
   );
 
@@ -105,6 +106,6 @@ export function connectRoutes(app: AnyElysia) {
   app.get("/public/files/:key", ({ params, request }: any) => {
     const u = new URL(request.url);
     if (!validKey(params.key) || !validSignature(params.key, u.searchParams.get("e"), u.searchParams.get("s"))) return new Response(null, { status: 404 });
-    return fileResponse(params.key, request);
+    return fileResponse(params.key, request, u.searchParams.get("dl"));
   });
 }

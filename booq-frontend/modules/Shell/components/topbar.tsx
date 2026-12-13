@@ -1,5 +1,6 @@
 "use client";
 
+import { useWorkspaces } from "@/lib/api/resources";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/cn";
@@ -13,6 +14,7 @@ import { PARENT, PRIMARY, TITLES } from "@/modules/Shell/utils/constant";
 function Breadcrumb() {
   const path = usePathname();
   const workspace = useUi((u) => u.workspace);
+  const current = useWorkspaces().data?.data.find((w) => w.name === workspace);
   const parts = path.split("/");
   const seg = parts[1] ?? "";
   const parent = PARENT[seg];
@@ -21,6 +23,8 @@ function Breadcrumb() {
     <div className="flex min-w-0 items-center gap-2 text-sm text-t2">
       <WorkspaceTile
         name={workspace}
+        icon={current?.icon}
+        color={current?.color}
         size={20}
       />
       <span className="hidden sm:inline">{workspace}</span>

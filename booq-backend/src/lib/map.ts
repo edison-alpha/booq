@@ -186,6 +186,8 @@ export const workspace = (r: R, spentMonthUsd: number): Workspace => ({
   skills: Array.isArray(r.skills) ? r.skills : [],
   visualStyle: r.visual_style ?? "",
   about: r.about ?? "",
+  icon: r.icon ?? "",
+  color: r.color ?? "#2563eb",
   language: r.language,
   timezone: r.timezone,
 });

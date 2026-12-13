@@ -42,13 +42,14 @@ export async function saveFile(bytes: Uint8Array | ArrayBuffer, ext: string): Pr
   return { key, size: data.byteLength };
 }
 
-export function fileResponse(key: string, request: Request): Response {
+/** Pass `download` to make the browser save the file under that name instead of opening it. */
+export function fileResponse(key: string, request: Request, download?: string | null): Response {
   if (!validKey(key)) return new Response(null, { status: 404 });
   const file = Bun.file(join(root(), key));
   const ext = key.split(".").pop() ?? "";
   const type = MIME[ext] ?? "application/octet-stream";
   // The sandbox keeps a script inside an uploaded SVG from running on this origin.
-  const headers = { "content-type": type, "cache-control": "private, max-age=3600", "accept-ranges": "bytes", "x-content-type-options": "nosniff", ...(ext === "svg" ? { "content-security-policy": "sandbox" } : {}) };
+  const headers = { "content-type": type, "cache-control": "private, max-age=3600", "accept-ranges": "bytes", "x-content-type-options": "nosniff", ...(ext === "svg" ? { "content-security-policy": "sandbox" } : {}), ...(download ? { "content-disposition": attachment(download) } : {}) };
   // Players seek by asking for a byte range.
   const m = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("range") ?? "");
   if (m && (m[1] || m[2])) {
@@ -60,6 +61,11 @@ export function fileResponse(key: string, request: Request): Response {
   }
   return new Response(file, { headers });
 }
+
+const attachment = (name: string) => {
+  const clean = name.replace(/[\u0000-\u001f\u007f"\\/]/g, "_").slice(0, 200) || "file";
+  return `attachment; filename="${clean.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(clean)}`;
+};
 
 export const mimeOf = (ext: string) => MIME[ext] ?? "application/octet-stream";
 

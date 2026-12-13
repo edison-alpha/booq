@@ -31,7 +31,7 @@ export const KINDS: { kind: AssetKind; icon: IconName; hint: string }[] = [
 ];
 
 export const PAGES: [string, string, IconName][] = [
-  ["Home", "/", "home"],
+  ["Agent", "/", "home"],
   ["Analytics", "/analytics", "chart"],
   ["Content Pipeline", "/pipeline", "kanban"],
   ["AI Script Studio", "/script", "script"],
@@ -100,7 +100,7 @@ const SETUP: { group: string; items: NavItem[] }[] = [
 export const NAV = [...WORK, ...(GENERATE ? VIDEO : []), ...SETUP];
 
 export const TITLES: Record<string, string> = {
-  "": "Home",
+  "": "Agent",
   projects: "Projects",
   doc: "Doc",
   tasks: "My tasks",
@@ -160,7 +160,7 @@ export const navCol = "lg:size-10 lg:min-h-10 lg:justify-center lg:rounded-[14px
 
 export const HOME_LINKS = GENERATE
   ? ([
-      { href: "/", icon: "bot", label: "Home" },
+      { href: "/", icon: "bot", label: "Agent" },
       { href: "/analytics", icon: "chart", label: "Analytics" },
     ] as const)
-  : ([{ href: "/", icon: "bot", label: "Home" }] as const);
+  : ([{ href: "/", icon: "bot", label: "Agent" }] as const);

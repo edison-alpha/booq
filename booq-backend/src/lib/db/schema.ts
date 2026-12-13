@@ -578,4 +578,11 @@ alter table tasks add column due_alert text not null default '';
 alter table task_statuses add column icon text not null default '';
 `,
   },
+  {
+    id: "017_workspace_icon",
+    sql: `
+alter table workspaces add column icon text not null default '';
+alter table workspaces add column color text not null default '#2563eb';
+`,
+  },
 ];

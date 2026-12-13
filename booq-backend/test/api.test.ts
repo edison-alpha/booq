@@ -409,3 +409,11 @@ test("a status keeps the icon it was given", async () => {
   const t = await call("POST", "/tasks", { projectId: p.body.id, title: "x", status: "Waiting" });
   expect(t.body.statusIcon).toBe("flag");
 });
+
+test("a workspace keeps its icon and colour", async () => {
+  const r = await call("PATCH", "/workspaces/w1", { icon: "heart", color: "#ef4444" });
+  expect(r.status).toBe(200);
+  expect(r.body.icon).toBe("heart");
+  expect(r.body.color).toBe("#ef4444");
+  expect((await call("PATCH", "/workspaces/w1", { color: "red" })).status).toBe(400);
+});

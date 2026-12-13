@@ -471,6 +471,8 @@ seed(() => ({
       spentMonthUsd: 41.8,
       skills: [],
       visualStyle: "",
+      icon: "",
+      color: "#2563eb",
     },
     {
       id: "W-2",
@@ -485,6 +487,8 @@ seed(() => ({
       spentMonthUsd: 12.4,
       skills: [],
       visualStyle: "",
+      icon: "",
+      color: "#2563eb",
     },
     {
       id: "W-3",
@@ -499,6 +503,8 @@ seed(() => ({
       spentMonthUsd: 0.6,
       skills: [],
       visualStyle: "",
+      icon: "",
+      color: "#2563eb",
     },
   ] satisfies Workspace[],
   apiKeys: [
@@ -784,6 +790,8 @@ route("POST", "/workspaces", ({ body }) => {
     spentMonthUsd: 0,
     skills: [],
     visualStyle: "",
+    icon: "",
+    color: "#2563eb",
   };
   col<Workspace>("workspaces").push(w);
   return w;

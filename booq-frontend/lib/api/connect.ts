@@ -78,7 +78,7 @@ export const useAssetLink = (assetId: string | null | undefined) =>
 /** Opens a short-lived download link for stored files. */
 export async function downloadAssets(ids: string[]) {
   for (const id of ids) {
-    const { url, name } = await api<{ url: string; name: string }>(`/assets/${id}/link`);
+    const { url, name } = await api<{ url: string; name: string }>(`/assets/${id}/link?download=1`);
     const a = document.createElement("a");
     a.href = url;
     a.download = name;

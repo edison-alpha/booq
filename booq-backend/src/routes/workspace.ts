@@ -109,6 +109,8 @@ export function workspaceRoutes(app: AnyElysia) {
 
   const WsPatch = z.object({
     name: z.string().trim().min(1).optional(),
+    icon: z.string().max(20).optional(),
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
     brandVoice: z.string().optional(),
     postingTimes: z.array(z.string().regex(/^\d{2}:\d{2}$/)).optional(),
     dailyBudgetUsd: z.number().min(0).optional(),
@@ -131,8 +133,8 @@ export function workspaceRoutes(app: AnyElysia) {
         if (daily > monthly) throw invalid("The daily limit cannot exceed the monthly limit.");
         await q(
           `update workspaces set name = coalesce($2, name), brand_voice = coalesce($3, brand_voice), posting_times = coalesce($4::jsonb, posting_times),
-             daily_budget_usd = $5, monthly_budget_usd = $6, about = coalesce($7, about), language = coalesce($8, language), timezone = coalesce($9, timezone), skills = coalesce($10::jsonb, skills), visual_style = coalesce($11, visual_style) where id = $1`,
-          [params.id, v.name ?? null, v.brandVoice ?? null, v.postingTimes ? json(v.postingTimes) : null, daily, monthly, v.about ?? null, v.language ?? null, v.timezone ?? null, v.skills ? json(await onlyInstalled(v.skills)) : null, v.visualStyle ?? null],
+             daily_budget_usd = $5, monthly_budget_usd = $6, about = coalesce($7, about), language = coalesce($8, language), timezone = coalesce($9, timezone), skills = coalesce($10::jsonb, skills), visual_style = coalesce($11, visual_style), icon = coalesce($12, icon), color = coalesce($13, color) where id = $1`,
+          [params.id, v.name ?? null, v.brandVoice ?? null, v.postingTimes ? json(v.postingTimes) : null, daily, monthly, v.about ?? null, v.language ?? null, v.timezone ?? null, v.skills ? json(await onlyInstalled(v.skills)) : null, v.visualStyle ?? null, v.icon ?? null, v.color ?? null],
         );
         return workspaceRow(params.id, a.user.id);
       },
